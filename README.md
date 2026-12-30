@@ -1,72 +1,45 @@
 # Track Star
 
-Track Star is a weekly workout planning and analytics application designed to help you organize your fitness routine and track your progress over time.
+Track Star is a flexible weekly habit planning and daily tracking application designed to help you plan your week, check in daily, and measure real improvement over time — whether you're cutting back on drinks, planning weekly workouts, reading more pages, or building any daily habit.
 
 ## Features
 
-- **Weekly Planning**: Plan and track your daily workouts.
-- **Progress Tracking**: Visualize your consistency with the new Stats Dashboard.
-- **Automatic Streaks**: Keep motivated with streak tracking.
+- **Track Anything (3 Modes + 2 Directions)**:
+  - **Numeric Count (`at_most` / `at_least`)**: Plan daily limits (e.g., Mindful Drinking with zero/dry days) or daily targets (e.g., Reading pages, Hydration glasses) with one-tap check-ins and steppers.
+  - **Planned Activity**: Plan named activities per day (e.g., Workouts) with per-tracker autocomplete suggestions, rest days, and bonus extras.
+  - **Daily Check-In**: Simple yes/no habits with off-day support.
+- **Today Check-In Hub**: Log across all active trackers in seconds from a single daily command center.
+- **Weekly Planning Ritual**: Plan all 7 days at once with *Apply Default Schedule*, *Copy Last Week*, and *Step Down (-1)* helpers for reduction goals.
+- **Motivational Blips & Reflections**: Non-judgmental, data-backed micro-celebrations and weekly insights.
+- **Tracker-Aware Analytics**: Planned-vs-Actual weekly trend charts, baseline % improvement, Day-of-Week patterns, streaks, and accent-colored yearly heatmaps.
+- **Dark & Light Themes**: Per-tracker accent colors and switchable dark/light appearance persisted in your profile.
 
 ## Tech Stack
 
-This project is built using a modern full-stack JavaScript environment:
+- **Frontend**: [Vue 3](https://vuejs.org/), [Vue Router](https://router.vuejs.org/), [Vite](https://vitejs.dev/), [Chart.js](https://www.chartjs.org/)
+- **Backend**: [Node.js](https://nodejs.org/), [Express](https://expressjs.com/), [Firebase Admin / Firestore](https://firebase.google.com/)
+- **Auth**: Firebase Authentication (Email/Password + Google)
 
-- **Frontend**: [Vue 3](https://vuejs.org/) with [Vite](https://vitejs.dev/)
-- **Backend**: [Node.js](https://nodejs.org/) with [Express](https://expressjs.com/)
-- **Language**: JavaScript
-
-## Prerequisites
-
-- [Node.js](https://nodejs.org/) (Latest LTS recommended)
-- [npm](https://www.npmjs.com/) (Included with Node.js)
-
-## Setup & Installation
-
-1.  **Clone the repository** (if you haven't already).
-2.  **Install Dependencies**:
-    Run the setup script to install dependencies for the root, client, and server:
-
-    ```bash
-    npm run setup
-    ```
-
-## Running the Application
-
-To run both the frontend and backend concurrently, use the start script from the root directory:
+## Setup & Running Locally
 
 ```bash
+npm run setup
 npm start
 ```
 
-This command uses `concurrently` to launch:
-- **Server**: Runs on `http://localhost:3000`
-- **Client**: Runs on `http://localhost:5173` (or the next available port)
+- **Server**: `http://localhost:3000`
+- **Client**: `http://localhost:5173`
 
 ## Testing
 
-You can run unit tests for both the client and server.
-
-### Server Tests (Jest)
-Navigate to the server directory and run the test script:
 ```bash
-cd server
-npm test
+# Server unit tests (Jest)
+cd server && npm test
+
+# Client unit tests (Vitest)
+cd client && npm test
 ```
-
-### Client Tests (Vitest)
-Navigate to the client directory and run the test script:
-```bash
-cd client
-npm test
-```
-
-## Project Structure
-
-- `/client`: Vue.js frontend application.
-- `/server`: Node.js/Express backend API.
-- `package.json`: Root configuration and scripts.
 
 ## Deployment
 
-For detailed instructions on how to build, run, and deploy this application using Docker and Google Cloud Run, please see [DEPLOYMENT.md](docs/DEPLOYMENT.md).
+For Docker and Google Cloud Run deployment instructions, see [DEPLOYMENT.md](docs/DEPLOYMENT.md).

@@ -1,166 +1,232 @@
 <script setup>
-import { ref, reactive, watch, computed, onMounted } from 'vue';
+import { ref, reactive, watch, computed } from 'vue';
+import { getLocalTodayId } from '../utils/dateHelpers';
 
 const props = defineProps({
-  isOpen: Boolean,
-  dayData: Object
+    isOpen: Boolean,
+    dayData: Object,
+    tracker: {
+        type: Object,
+        default: () => ({ mode: 'activity', direction: 'at_least', unit: 'units', step: 1, suggestions: [] })
+    }
 });
 
 const emit = defineEmits(['close', 'save']);
 
 const formState = reactive({
-  plannedActivity: '',
-  isRestDay: false,
-  extras: []
+    isOffDay: false,
+    plannedTarget: 0,
+    actualValue: null,
+    logged: false,
+    plannedActivity: '',
+    extras: [],
+    note: ''
 });
 
 const newExtra = ref('');
-const availableActivities = ref([]);
 const showSuggestions = ref(false);
 
-const fetchActivities = async () => {
-    try {
-        const savedUser = localStorage.getItem('track_star_user');
-        if (!savedUser) return;
-        const { idToken } = JSON.parse(savedUser);
-        
-        const res = await fetch('/api/activities', {
-            headers: { 'Authorization': `Bearer ${idToken}` }
-        });
-        if (res.ok) {
-            availableActivities.value = await res.json();
-        }
-    } catch (err) {
-        console.error('Failed to fetch activities:', err);
-    }
-};
+const mode = computed(() => props.tracker?.mode || 'activity');
+const isFuture = computed(() => props.dayData?.id > getLocalTodayId());
 
-onMounted(fetchActivities);
-
-// Refetch activities when modal opens to catch newly created custom ones
-watch(() => props.isOpen, (newVal) => {
-    if (newVal) {
-        fetchActivities();
-    }
-});
-
-const filteredActivities = computed(() => {
+const filteredSuggestions = computed(() => {
+    if (mode.value !== 'activity') return [];
+    const list = props.tracker?.suggestions || [];
     const query = formState.plannedActivity.toLowerCase().trim();
-    if (!query || !showSuggestions.value) return [];
-    return availableActivities.value.filter(a => 
-        a.name.toLowerCase().includes(query) && 
-        a.name.toLowerCase() !== query
-    ).slice(0, 5);
+    if (!showSuggestions.value) return [];
+    if (!query) return list.slice(0, 6);
+    return list
+        .filter(name => name.toLowerCase().includes(query) && name.toLowerCase() !== query)
+        .slice(0, 6);
 });
 
-const selectActivity = (activity) => {
-    formState.plannedActivity = activity.name;
+watch(
+    () => [props.isOpen, props.dayData],
+    ([open, data]) => {
+        if (!open || !data) return;
+        formState.isOffDay = Boolean(data.isOffDay);
+        formState.plannedTarget = Number(data.plannedTarget ?? 0);
+        formState.actualValue = data.actualValue !== null && data.actualValue !== undefined ? Number(data.actualValue) : null;
+        formState.logged = Boolean(data.logged);
+        formState.plannedActivity = data.plannedActivity || '';
+        formState.extras = [...(data.extras || [])];
+        formState.note = data.note || '';
+        newExtra.value = '';
+    },
+    { immediate: true }
+);
+
+const selectSuggestion = (name) => {
+    formState.plannedActivity = name;
     showSuggestions.value = false;
 };
 
 const hideSuggestions = () => {
     setTimeout(() => {
         showSuggestions.value = false;
-    }, 200);
-};
-
-// Initialize form when modal opens with data
-watch(() => props.dayData, (newData) => {
-  if (newData) {
-    formState.plannedActivity = newData.plannedActivity || '';
-    formState.isRestDay = !!newData.isRestDay;
-    formState.extras = [...(newData.extras || [])];
-  }
-}, { immediate: true });
-
-const save = () => {
-  // Ensure we send a fresh copy of the whole object
-  const updatedDay = {
-    ...props.dayData,
-    plannedActivity: formState.plannedActivity,
-    isRestDay: formState.isRestDay,
-    extras: [...formState.extras]
-  };
-  
-  emit('save', updatedDay);
-  emit('close');
+    }, 180);
 };
 
 const addExtra = () => {
-  if (newExtra.value.trim()) {
-    formState.extras.push(newExtra.value.trim());
-    newExtra.value = '';
-  }
+    if (newExtra.value.trim()) {
+        formState.extras.push(newExtra.value.trim());
+        newExtra.value = '';
+    }
 };
 
 const removeExtra = (index) => {
-  formState.extras.splice(index, 1);
+    formState.extras.splice(index, 1);
 };
 
+const clearLogged = () => {
+    formState.logged = false;
+    formState.actualValue = null;
+};
+
+const save = () => {
+    const payload = {
+        id: props.dayData.id,
+        isOffDay: formState.isOffDay,
+        note: formState.note.trim()
+    };
+
+    if (mode.value === 'count') {
+        payload.plannedTarget = Math.max(0, Number(formState.plannedTarget) || 0);
+        if (!isFuture.value) {
+            if (formState.logged || (formState.actualValue !== null && formState.actualValue !== '')) {
+                payload.logged = true;
+                payload.actualValue = Math.max(0, Number(formState.actualValue) || 0);
+            } else {
+                payload.logged = false;
+                payload.actualValue = null;
+            }
+        }
+    } else if (mode.value === 'activity') {
+        payload.plannedActivity = formState.plannedActivity.trim();
+        payload.extras = [...formState.extras];
+    }
+
+    emit('save', payload);
+    emit('close');
+};
 </script>
 
 <template>
-  <div v-if="isOpen" class="modal-backdrop" @click.self="$emit('close')">
-    <div class="modal glass-panel">
+  <div v-if="isOpen && dayData" class="modal-backdrop" @click.self="$emit('close')">
+    <div class="modal glass-panel" :style="{ '--modal-accent': tracker?.color || '#10b981' }">
       <div class="modal-header">
-        <h2>Edit Plan for {{ dayData?.dayName }}</h2>
-        <button class="close-btn" @click="$emit('close')">×</button>
+        <div>
+          <h2>{{ dayData.dayName }} — {{ dayData.id }}</h2>
+          <span class="modal-sub">{{ tracker?.icon }} {{ tracker?.name }}</span>
+        </div>
+        <button class="close-btn" @click="$emit('close')" aria-label="Close">×</button>
       </div>
 
       <div class="modal-body">
         <label class="checkbox-label">
-          <input type="checkbox" v-model="formState.isRestDay">
-          <span>Is this a Rest Day?</span>
+          <input type="checkbox" v-model="formState.isOffDay" />
+          <span>{{ mode === 'activity' ? 'Mark as Rest Day' : 'Mark as Off Day (neutral for streaks)' }}</span>
         </label>
 
-        <div class="form-group" :class="{ disabled: formState.isRestDay }">
-          <label>Planned Activity</label>
-          <div class="autocomplete-wrapper">
-            <input 
-              type="text" 
-              v-model="formState.plannedActivity" 
-              placeholder="e.g. 5k Run, Upper Body Lift..."
-              :disabled="formState.isRestDay"
-              @focus="showSuggestions = true"
-              @blur="hideSuggestions"
-            >
-            <div v-if="filteredActivities.length" class="suggestions glass-panel">
-              <div 
-                v-for="activity in filteredActivities" 
-                :key="activity.id"
-                class="suggestion-item"
-                @click="selectActivity(activity)"
-              >
-                <span class="suggestion-icon">{{ activity.icon }}</span>
-                <span class="suggestion-name">{{ activity.name }}</span>
+        <!-- COUNT MODE FIELDS -->
+        <template v-if="mode === 'count'">
+          <div class="form-group" :class="{ disabled: formState.isOffDay }">
+            <label>
+              {{ tracker.direction === 'at_most' ? `Planned Limit (${tracker.unit})` : `Daily Target (${tracker.unit})` }}
+            </label>
+            <input
+              type="number"
+              min="0"
+              :step="tracker.step || 1"
+              v-model.number="formState.plannedTarget"
+              :disabled="formState.isOffDay"
+              class="mono"
+            />
+          </div>
+
+          <div v-if="!isFuture" class="form-group" :class="{ disabled: formState.isOffDay }">
+            <div class="label-row">
+              <label>Actual Logged ({{ tracker.unit }})</label>
+              <button v-if="formState.logged" type="button" class="clear-link" @click="clearLogged">
+                Clear log
+              </button>
+            </div>
+            <input
+              type="number"
+              min="0"
+              :step="tracker.step || 1"
+              v-model="formState.actualValue"
+              @input="formState.logged = formState.actualValue !== '' && formState.actualValue !== null"
+              :disabled="formState.isOffDay"
+              placeholder="Not logged yet"
+              class="mono"
+            />
+          </div>
+        </template>
+
+        <!-- ACTIVITY MODE FIELDS -->
+        <template v-if="mode === 'activity'">
+          <div class="form-group" :class="{ disabled: formState.isOffDay }">
+            <label>Planned Activity</label>
+            <div class="autocomplete-wrapper">
+              <input
+                type="text"
+                v-model="formState.plannedActivity"
+                placeholder="e.g. 5k Run, Upper Body Lift..."
+                :disabled="formState.isOffDay"
+                @focus="showSuggestions = true"
+                @blur="hideSuggestions"
+              />
+              <div v-if="filteredSuggestions.length" class="suggestions glass-panel">
+                <div
+                  v-for="name in filteredSuggestions"
+                  :key="name"
+                  class="suggestion-item"
+                  @mousedown.prevent="selectSuggestion(name)"
+                >
+                  {{ name }}
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="form-group">
-          <label>Extra Activities</label>
-          <div class="extras-list">
-            <div v-for="(extra, idx) in formState.extras" :key="idx" class="extra-tag">
-              {{ extra }}
-              <span @click="removeExtra(idx)" class="remove-extra">×</span>
+          <div class="form-group">
+            <label>Bonus / Extra Activities</label>
+            <div v-if="formState.extras.length" class="extras-list">
+              <div v-for="(extra, idx) in formState.extras" :key="idx" class="extra-tag">
+                {{ extra }}
+                <span @click="removeExtra(idx)" class="remove-extra">×</span>
+              </div>
+            </div>
+            <div class="add-extra">
+              <input
+                type="text"
+                v-model="newExtra"
+                placeholder="Add bonus activity (e.g. Walk, Stretching)"
+                @keyup.enter="addExtra"
+              />
+              <button type="button" @click="addExtra" class="btn-secondary">+</button>
             </div>
           </div>
-          <div class="add-extra">
-            <input 
-              type="text" 
-              v-model="newExtra" 
-              placeholder="Add extra (e.g. Walk)" 
-              @keyup.enter="addExtra"
-            >
-            <button @click="addExtra" class="small-btn">+</button>
-          </div>
+        </template>
+
+        <!-- NOTE (ALL MODES) -->
+        <div class="form-group">
+          <label>Daily Note <span class="opt">(optional)</span></label>
+          <textarea
+            v-model="formState.note"
+            rows="2"
+            maxlength="300"
+            placeholder="How did today feel? Any context worth remembering..."
+          ></textarea>
         </div>
       </div>
 
       <div class="modal-footer">
-        <button class="cancel-btn" @click="$emit('close')">Cancel</button>
-        <button class="save-btn" @click="save">Save Plan</button>
+        <button class="btn-secondary" @click="$emit('close')">Cancel</button>
+        <button class="btn-primary" :style="{ backgroundColor: tracker?.color || '#10b981' }" @click="save">
+          Save Day
+        </button>
       </div>
     </div>
   </div>
@@ -169,112 +235,122 @@ const removeExtra = (index) => {
 <style scoped>
 .modal-backdrop {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(15, 23, 42, 0.6);
+  inset: 0;
+  background: rgba(9, 14, 26, 0.7);
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 1000;
-  animation: fadeIn 0.3s ease-out;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  padding: 16px;
+  z-index: 1400;
 }
 
 .modal {
-  width: 90%;
-  max-width: 500px;
-  animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  border: 1px solid var(--border-color);
-}
-
-@keyframes slideUp {
-  from { transform: translateY(20px) scale(0.95); opacity: 0; }
-  to { transform: translateY(0) scale(1); opacity: 1; }
+  width: 100%;
+  max-width: 480px;
+  background: var(--surface-solid);
+  border: 1px solid var(--glass-border-strong);
 }
 
 .modal-header {
-  padding: var(--spacing-md);
+  padding: 18px 20px;
   border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+}
+
+.modal-header h2 {
+  font-size: 1.2rem;
+}
+
+.modal-sub {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
 }
 
 .close-btn {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text-secondary);
-  border: none;
-  font-size: 1.5rem;
-  padding: 0;
   width: 32px;
   height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   border-radius: 50%;
-}
-.close-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-primary);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 1.3rem;
 }
 
 .modal-body {
-  padding: var(--spacing-md);
+  padding: 20px;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
-}
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  transition: opacity 0.3s;
-}
-.form-group.disabled {
-  opacity: 0.5;
-  pointer-events: none;
+  gap: 16px;
 }
 
 .checkbox-label {
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm);
-  font-weight: 500;
-  cursor: pointer;
-  color: var(--text-secondary);
-}
-.checkbox-label:hover {
+  gap: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
   color: var(--text-primary);
+  cursor: pointer;
 }
 
-input[type="text"] {
-  background: rgba(15, 23, 42, 0.3);
-  border: 1px solid var(--border-color);
-  padding: var(--spacing-md);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  font-size: 1rem;
-  transition: all 0.2s;
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
-input[type="text"]:focus {
+
+.form-group.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.clear-link {
+  background: transparent;
+  color: var(--accent-danger);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.opt {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+input[type="text"],
+input[type="number"],
+textarea {
+  background: var(--surface-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.95rem;
+  width: 100%;
+}
+
+input:focus,
+textarea:focus {
   outline: none;
-  border-color: var(--accent-secondary);
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
-  background: rgba(15, 23, 42, 0.5);
+  border-color: var(--modal-accent);
 }
 
 .autocomplete-wrapper {
   position: relative;
-  width: 100%;
 }
 
 .suggestions {
@@ -282,109 +358,56 @@ input[type="text"]:focus {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  z-index: 10;
+  background: var(--surface-solid);
+  border: 1px solid var(--glass-border-strong);
+  z-index: 20;
   overflow: hidden;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
 }
 
 .suggestion-item {
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  padding: 10px 12px;
   cursor: pointer;
-  transition: background 0.2s;
+  font-size: 0.92rem;
+  color: var(--text-primary);
 }
 
 .suggestion-item:hover {
-  background: rgba(59, 130, 246, 0.2);
-}
-
-.suggestion-icon {
-  font-size: 1.2rem;
-}
-
-.suggestion-name {
-  color: var(--text-primary);
-  font-weight: 500;
+  background: var(--surface-hover);
 }
 
 .extras-list {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-xs);
-  margin-bottom: var(--spacing-xs);
+  gap: 6px;
 }
 
 .extra-tag {
-  background: rgba(59, 130, 246, 0.15);
+  background: var(--surface-subtle);
   color: var(--accent-secondary);
   padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 0.9rem;
-  display: flex;
+  border-radius: 99px;
+  font-size: 0.84rem;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid rgba(59, 130, 246, 0.2);
+  border: 1px solid var(--border-color);
 }
 
 .remove-extra {
   cursor: pointer;
-  font-weight: bold;
-  opacity: 0.7;
+  font-weight: 700;
 }
-.remove-extra:hover { opacity: 1; }
 
 .add-extra {
   display: flex;
-  gap: var(--spacing-xs);
-}
-.add-extra input {
-  flex: 1;
-}
-
-.small-btn {
-  padding: 0 1rem;
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  border-radius: var(--radius-sm);
-}
-.small-btn:hover {
-  background: var(--surface-hover);
+  gap: 8px;
 }
 
 .modal-footer {
-  padding: var(--spacing-md);
+  padding: 16px 20px;
   border-top: 1px solid var(--border-color);
   display: flex;
   justify-content: flex-end;
-  gap: var(--spacing-md);
-}
-
-.cancel-btn {
-  background: transparent;
-  color: var(--text-secondary);
-  padding: 8px 16px;
-  border-radius: var(--radius-sm);
-}
-.cancel-btn:hover {
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.save-btn {
-  background: var(--accent-secondary); /* Solid */
-  color: white;
-  padding: 8px 20px;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3); /* Softer shadow */
-}
-.save-btn:hover {
-  background: #4f46e5; /* Slightly darker indigo manually or use filter in future */
-  transform: translateY(-1px);
+  gap: 10px;
 }
 </style>

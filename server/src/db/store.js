@@ -1,19 +1,29 @@
 const db = require('./firestore');
-const { generateId, getMonday, getMonthDocPath } = require('../utils/dateUtils');
-const { sanitizeString, sanitizeArray } = require('../utils/sanitize');
+const {
+    generateId,
+    getMonday,
+    parseDateId,
+    getTrackerMonthDocPath
+} = require('../utils/dateUtils');
+const {
+    sanitizeString,
+    sanitizeArray,
+    sanitizeColor,
+    sanitizeNumber,
+    sanitizeDefaultPlan
+} = require('../utils/sanitize');
+const {
+    VALID_MODES,
+    VALID_DIRECTIONS,
+    createDefaultDay,
+    evaluateDayStatus,
+    mapDayResponse,
+    isDayWin
+} = require('../utils/dayEvaluator');
 
-const mapFirestoreDay = (dateId, dayData) => {
-    const date = new Date(dayData.date || `${dateId}T12:00:00Z`);
-    return {
-        id: dateId,
-        date: dayData.date || date.toISOString(),
-        dayName: date.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
-        plannedActivity: dayData.plannedActivityRaw,
-        isRestDay: dayData.isRestDay || false,
-        status: dayData.status || 'pending',
-        extras: dayData.extras || []
-    };
-};
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
 
 const ensureUser = async (userData) => {
     const { id, email, name, picture } = userData;
@@ -28,264 +38,492 @@ const ensureUser = async (userData) => {
     };
 
     if (!doc.exists) {
-        // Initialize settings for new users
         dataToSet.settings = {
             theme: 'dark'
         };
         await userRef.set(dataToSet);
-    } else {
-        await userRef.set(dataToSet, { merge: true });
+        return { id, ...dataToSet, settings: dataToSet.settings };
     }
 
-    return { id, ...dataToSet, ...(doc.exists ? doc.data().settings : { theme: 'dark' }) };
+    await userRef.set(dataToSet, { merge: true });
+    const existing = doc.data();
+    return {
+        id,
+        ...existing,
+        ...dataToSet,
+        settings: existing.settings || { theme: 'dark' }
+    };
 };
 
 const getUserProfile = async (userId) => {
     const doc = await db.doc(`users/${userId}`).get();
     if (!doc.exists) return null;
-    return { id: userId, ...doc.data() };
+    const data = doc.data();
+    return {
+        id: userId,
+        ...data,
+        settings: data.settings || { theme: 'dark' }
+    };
 };
 
 const updateUserProfile = async (userId, data) => {
     const userRef = db.doc(`users/${userId}`);
     await userRef.set(data, { merge: true });
     const updated = await userRef.get();
-    return { id: userId, ...updated.data() };
+    const updatedData = updated.data() || {};
+    return {
+        id: userId,
+        ...updatedData,
+        settings: updatedData.settings || { theme: 'dark' }
+    };
 };
 
-const deleteActivity = async (userId, activityId) => {
-    await db.doc(`users/${userId}/activities/${activityId}`).delete();
+// ---------------------------------------------------------------------------
+// Trackers CRUD
+// ---------------------------------------------------------------------------
+
+const getTrackers = async (userId, { includeArchived = false } = {}) => {
+    const snapshot = await db.collection(`users/${userId}/trackers`).get();
+    const trackers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+    const filtered = includeArchived
+        ? trackers
+        : trackers.filter(t => !t.archived);
+
+    return filtered.sort((a, b) => {
+        const orderA = Number.isFinite(a.sortOrder) ? a.sortOrder : 999;
+        const orderB = Number.isFinite(b.sortOrder) ? b.sortOrder : 999;
+        if (orderA !== orderB) return orderA - orderB;
+        return (a.createdAt || '').localeCompare(b.createdAt || '');
+    });
+};
+
+const getTracker = async (userId, trackerId) => {
+    const doc = await db.doc(`users/${userId}/trackers/${trackerId}`).get();
+    if (!doc.exists) return null;
+    return { id: doc.id, ...doc.data() };
+};
+
+const createTracker = async (userId, input) => {
+    const name = sanitizeString(input.name, 80);
+    if (!name) {
+        throw new Error('Tracker name is required');
+    }
+
+    const mode = VALID_MODES.includes(input.mode) ? input.mode : 'count';
+    const direction = VALID_DIRECTIONS.includes(input.direction)
+        ? input.direction
+        : 'at_least';
+
+    const existing = await getTrackers(userId, { includeArchived: true });
+    const now = new Date().toISOString();
+
+    const trackerDoc = {
+        name,
+        icon: sanitizeString(input.icon || '⭐', 8) || '⭐',
+        color: sanitizeColor(input.color, '#10b981'),
+        mode,
+        direction: mode === 'count' ? direction : 'at_least',
+        unit: mode === 'count' ? (sanitizeString(input.unit || 'units', 30) || 'units') : '',
+        unitSingular: mode === 'count' ? (sanitizeString(input.unitSingular || input.unit || 'unit', 30) || 'unit') : '',
+        step: mode === 'count' ? sanitizeNumber(input.step, 1, 0.25, 1000) : 1,
+        baselineWeekly: mode === 'count' ? sanitizeNumber(input.baselineWeekly, null, 0, 100000) : null,
+        defaultPlan: sanitizeDefaultPlan(input.defaultPlan, mode),
+        suggestions: mode === 'activity' ? sanitizeArray(input.suggestions || [], 60) : [],
+        archived: false,
+        sortOrder: Number.isFinite(input.sortOrder) ? input.sortOrder : existing.length,
+        createdAt: now,
+        updatedAt: now
+    };
+
+    const ref = await db.collection(`users/${userId}/trackers`).add(trackerDoc);
+    return { id: ref.id, ...trackerDoc };
+};
+
+const updateTracker = async (userId, trackerId, input) => {
+    const trackerRef = db.doc(`users/${userId}/trackers/${trackerId}`);
+    const existingDoc = await trackerRef.get();
+    if (!existingDoc.exists) return null;
+
+    const current = existingDoc.data();
+    const mode = current.mode || 'count';
+    const updates = { updatedAt: new Date().toISOString() };
+
+    if (input.name !== undefined) {
+        const cleanName = sanitizeString(input.name, 80);
+        if (cleanName) updates.name = cleanName;
+    }
+    if (input.icon !== undefined) {
+        const cleanIcon = sanitizeString(input.icon, 8);
+        if (cleanIcon) updates.icon = cleanIcon;
+    }
+    if (input.color !== undefined) {
+        updates.color = sanitizeColor(input.color, current.color || '#10b981');
+    }
+    if (input.direction !== undefined && mode === 'count' && VALID_DIRECTIONS.includes(input.direction)) {
+        updates.direction = input.direction;
+    }
+    if (input.unit !== undefined && mode === 'count') {
+        updates.unit = sanitizeString(input.unit, 30) || 'units';
+    }
+    if (input.unitSingular !== undefined && mode === 'count') {
+        updates.unitSingular = sanitizeString(input.unitSingular, 30) || updates.unit || current.unit || 'unit';
+    }
+    if (input.step !== undefined && mode === 'count') {
+        updates.step = sanitizeNumber(input.step, 1, 0.25, 1000);
+    }
+    if (input.baselineWeekly !== undefined && mode === 'count') {
+        updates.baselineWeekly = sanitizeNumber(input.baselineWeekly, null, 0, 100000);
+    }
+    if (input.defaultPlan !== undefined) {
+        updates.defaultPlan = sanitizeDefaultPlan(input.defaultPlan, mode);
+    }
+    if (input.suggestions !== undefined && mode === 'activity') {
+        updates.suggestions = sanitizeArray(input.suggestions, 60);
+    }
+    if (input.archived !== undefined) {
+        updates.archived = Boolean(input.archived);
+    }
+    if (input.sortOrder !== undefined && Number.isFinite(Number(input.sortOrder))) {
+        updates.sortOrder = Number(input.sortOrder);
+    }
+
+    await trackerRef.set(updates, { merge: true });
+    return { id: trackerId, ...current, ...updates };
+};
+
+const deleteTracker = async (userId, trackerId) => {
+    const trackerRef = db.doc(`users/${userId}/trackers/${trackerId}`);
+    const doc = await trackerRef.get();
+    if (!doc.exists) return false;
+
+    // Delete month subcollection documents
+    const monthsSnap = await db.collection(`users/${userId}/trackers/${trackerId}/months`).get();
+    if (monthsSnap && monthsSnap.docs && monthsSnap.docs.length > 0) {
+        await Promise.all(monthsSnap.docs.map(m => m.ref.delete()));
+    }
+
+    await trackerRef.delete();
     return true;
 };
 
-const generateWeekData = (userId, mondayDate) => {
-    const week = {};
-    for (let i = 0; i < 7; i++) {
-        const d = new Date(mondayDate);
-        d.setUTCDate(mondayDate.getUTCDate() + i);
-        const dayDateId = generateId(d);
+// ---------------------------------------------------------------------------
+// Weekly Planning & Daily Logging
+// ---------------------------------------------------------------------------
 
-        week[dayDateId] = {
-            date: d.toISOString(),
-            plannedActivityRaw: "Plan",
-            isRestDay: false,
-            status: 'pending',
-            extras: []
-        };
-    }
-    return week;
+const fetchMonthsMap = async (paths) => {
+    const monthsData = {};
+    await Promise.all(paths.map(async (path) => {
+        const doc = await db.doc(path).get();
+        monthsData[path] = (doc.exists && doc.data().days) ? doc.data().days : {};
+    }));
+    return monthsData;
 };
 
-const getWeek = async (userId, date) => {
+const getTrackerWeek = async (userId, trackerId, date, todayId = generateId(new Date())) => {
+    const tracker = await getTracker(userId, trackerId);
+    if (!tracker) return null;
+
     const monday = getMonday(date);
     const sunday = new Date(monday);
     sunday.setUTCDate(monday.getUTCDate() + 6);
 
-    const startMonth = getMonthDocPath(userId, monday);
-    const endMonth = getMonthDocPath(userId, sunday);
+    const startMonth = getTrackerMonthDocPath(userId, trackerId, monday);
+    const endMonth = getTrackerMonthDocPath(userId, trackerId, sunday);
+    const uniqueMonths = [...new Set([startMonth, endMonth])];
 
-    const monthDocs = new Set([startMonth, endMonth]);
-    const monthsData = {};
-
-    for (const path of monthDocs) {
-        const doc = await db.doc(path).get();
-        if (doc.exists) {
-            monthsData[path] = doc.data().days || {};
-        } else {
-            monthsData[path] = {};
-        }
-    }
-
-    const todayId = generateId(new Date());
+    const monthsData = await fetchMonthsMap(uniqueMonths);
     const weekDays = [];
-    let changed = false;
-    const updates = {};
 
     for (let i = 0; i < 7; i++) {
         const d = new Date(monday);
         d.setUTCDate(monday.getUTCDate() + i);
         const dayDateId = generateId(d);
-        const monthPath = getMonthDocPath(userId, d);
+        const monthPath = getTrackerMonthDocPath(userId, trackerId, d);
 
-        let dayData = monthsData[monthPath][dayDateId];
-
-        if (!dayData) {
-            // Initialize day if missing
-            dayData = {
-                date: d.toISOString(),
-                plannedActivityRaw: "Plan",
-                isRestDay: false,
-                status: 'pending',
-                extras: []
-            };
-            if (!updates[monthPath]) updates[monthPath] = { days: {} };
-            updates[monthPath].days[dayDateId] = dayData;
-            changed = true;
-        }
-
-        // Apply business rules for 'skipped'
-        let updatedStatus = dayData.status;
-        if (dayData.isRestDay && dayData.status === 'skipped') {
-            updatedStatus = 'pending';
-            changed = true;
-        }
-        if (dayDateId < todayId && dayData.status === 'pending' && !dayData.isRestDay) {
-            updatedStatus = 'skipped';
-            changed = true;
-        }
-
-        if (updatedStatus !== dayData.status) {
-            dayData.status = updatedStatus;
-            if (!updates[monthPath]) updates[monthPath] = { days: {} };
-            if (!updates[monthPath].days[dayDateId]) updates[monthPath].days[dayDateId] = {};
-            updates[monthPath].days[dayDateId].status = updatedStatus;
-        }
-
-        weekDays.push(mapFirestoreDay(dayDateId, dayData));
-    }
-
-    if (changed) {
-        for (const [path, fields] of Object.entries(updates)) {
-            await db.doc(path).set(fields, { merge: true });
-        }
+        const storedDay = monthsData[monthPath][dayDateId];
+        const rawDay = storedDay || createDefaultDay(tracker, dayDateId, d);
+        weekDays.push(mapDayResponse(tracker, dayDateId, rawDay, todayId));
     }
 
     return weekDays;
 };
 
-const updateDay = async (userId, dayDateId, data) => {
-    const date = new Date(dayDateId + 'T12:00:00Z'); // Midday to avoid TZ issues
-    const monthPath = getMonthDocPath(userId, date);
+const updateTrackerDay = async (userId, trackerId, dayDateId, data, todayId = generateId(new Date())) => {
+    const tracker = await getTracker(userId, trackerId);
+    if (!tracker) return null;
+
+    const dateObj = parseDateId(dayDateId);
+    const monthPath = getTrackerMonthDocPath(userId, trackerId, dateObj);
     const docRef = db.doc(monthPath);
     const doc = await docRef.get();
 
-    let dayData = (doc.exists && doc.data().days) ? doc.data().days[dayDateId] : null;
+    const storedDay = (doc.exists && doc.data().days) ? doc.data().days[dayDateId] : null;
+    const dayData = storedDay
+        ? { ...createDefaultDay(tracker, dayDateId, dateObj), ...storedDay }
+        : createDefaultDay(tracker, dayDateId, dateObj);
 
-    if (!dayData) {
-        // If it doesn't exist, we'll initialize it with defaults before applying updates
-        dayData = {
-            date: date.toISOString(),
-            plannedActivityRaw: "Plan",
-            isRestDay: false,
-            status: 'pending',
-            extras: []
-        };
+    if (data.isOffDay !== undefined) {
+        dayData.isOffDay = Boolean(data.isOffDay);
     }
 
-    const updates = { days: { [dayDateId]: {} } };
-    let changed = false;
-
-    if (data.plannedActivity !== undefined) {
-        const sanitizedActivity = sanitizeString(data.plannedActivity).trim();
-        dayData.plannedActivityRaw = sanitizedActivity;
-        updates.days[dayDateId].plannedActivityRaw = dayData.plannedActivityRaw;
-        changed = true;
-
-        // Auto-creation logic for activities
-        if (sanitizedActivity !== "" && sanitizedActivity !== "Plan") {
-            const globalRef = db.collection('activity_types').where('name', '==', sanitizedActivity).limit(1);
-            const userRef = db.collection(`users/${userId}/activities`).where('name', '==', sanitizedActivity).limit(1);
-
-            const [globalSnap, userSnap] = await Promise.all([globalRef.get(), userRef.get()]);
-
-            if (globalSnap.empty && userSnap.empty) {
-                await db.collection(`users/${userId}/activities`).add({
-                    name: sanitizedActivity,
-                    createdAt: new Date().toISOString()
-                });
+    if (tracker.mode === 'count') {
+        if (data.plannedTarget !== undefined) {
+            dayData.plannedTarget = sanitizeNumber(data.plannedTarget, 0, 0, 100000);
+        }
+        if (data.actualValue !== undefined) {
+            if (data.actualValue === null) {
+                dayData.actualValue = null;
+                dayData.logged = false;
+            } else {
+                dayData.actualValue = sanitizeNumber(data.actualValue, 0, 0, 100000);
+                dayData.logged = true;
             }
         }
+        if (data.logged !== undefined) {
+            dayData.logged = Boolean(data.logged);
+            if (dayData.logged && dayData.actualValue === null) {
+                dayData.actualValue = 0;
+            } else if (!dayData.logged) {
+                dayData.actualValue = null;
+            }
+        }
+    } else {
+        if (tracker.mode === 'activity' && data.plannedActivity !== undefined) {
+            const cleanActivity = sanitizeString(data.plannedActivity, 120);
+            dayData.plannedActivity = cleanActivity;
+
+            // Auto-save custom suggestion to the tracker if new
+            if (cleanActivity && !(tracker.suggestions || []).includes(cleanActivity)) {
+                const updatedSuggestions = [...(tracker.suggestions || []), cleanActivity].slice(0, 60);
+                await db.doc(`users/${userId}/trackers/${trackerId}`).set(
+                    { suggestions: updatedSuggestions, updatedAt: new Date().toISOString() },
+                    { merge: true }
+                );
+            }
+        }
+
+        if (data.status !== undefined) {
+            if (data.status === 'completed') {
+                dayData.status = 'completed';
+                dayData.logged = true;
+            } else if (data.status === 'pending' || data.status === 'skipped') {
+                dayData.status = data.status;
+                dayData.logged = false;
+            }
+        }
+
+        if (data.logged !== undefined) {
+            dayData.logged = Boolean(data.logged);
+            dayData.status = dayData.logged ? 'completed' : 'pending';
+        }
     }
-    if (data.isRestDay !== undefined) {
-        dayData.isRestDay = data.isRestDay;
-        updates.days[dayDateId].isRestDay = dayData.isRestDay;
-        changed = true;
-    }
-    if (data.status !== undefined) {
-        dayData.status = data.status;
-        updates.days[dayDateId].status = dayData.status;
-        changed = true;
-    }
+
     if (data.extras !== undefined) {
-        dayData.extras = sanitizeArray(data.extras);
-        updates.days[dayDateId].extras = dayData.extras;
-        changed = true;
+        dayData.extras = sanitizeArray(data.extras, 20);
     }
 
-    // Enforce business rules
-    let finalStatus = dayData.status;
-    if (dayData.isRestDay && finalStatus === 'skipped') {
-        finalStatus = 'pending';
+    if (data.note !== undefined) {
+        dayData.note = sanitizeString(data.note, 300);
     }
 
-    const todayId = generateId(new Date());
-    if (dayDateId < todayId && finalStatus === 'pending' && !dayData.isRestDay) {
-        finalStatus = 'skipped';
-    }
+    dayData.status = evaluateDayStatus(tracker, dayDateId, dayData, todayId);
+    dayData.updatedAt = new Date().toISOString();
 
-    if (finalStatus !== dayData.status || updates.days[dayDateId].status) {
-        dayData.status = finalStatus;
-        updates.days[dayDateId].status = finalStatus;
-        changed = true;
-    }
+    await docRef.set({ days: { [dayDateId]: dayData } }, { merge: true });
 
-    if (changed) {
-        await docRef.set(updates, { merge: true });
-    }
-
-    return mapFirestoreDay(dayDateId, dayData);
+    return mapDayResponse(tracker, dayDateId, dayData, todayId);
 };
 
-const getDaysInRange = async (userId, startDate, endDate) => {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+const batchPlanWeek = async (userId, trackerId, daysPayload, todayId = generateId(new Date())) => {
+    const tracker = await getTracker(userId, trackerId);
+    if (!tracker) return null;
 
-    // Determine which months we need to fetch
+    // Group updates by month document
+    const byMonth = {};
+    const orderedIds = [];
+
+    for (const item of daysPayload) {
+        const dateObj = parseDateId(item.id);
+        const monthPath = getTrackerMonthDocPath(userId, trackerId, dateObj);
+        if (!byMonth[monthPath]) byMonth[monthPath] = [];
+        byMonth[monthPath].push({ item, dateObj });
+        orderedIds.push(item.id);
+    }
+
+    const monthPaths = Object.keys(byMonth);
+    const monthsData = await fetchMonthsMap(monthPaths);
+    const newSuggestions = new Set(tracker.suggestions || []);
+    let suggestionsChanged = false;
+    const savedDaysById = {};
+
+    for (const monthPath of monthPaths) {
+        const existingDays = monthsData[monthPath] || {};
+        const monthUpdates = { days: {} };
+
+        for (const { item, dateObj } of byMonth[monthPath]) {
+            const stored = existingDays[item.id];
+            const dayData = stored
+                ? { ...createDefaultDay(tracker, item.id, dateObj), ...stored }
+                : createDefaultDay(tracker, item.id, dateObj);
+
+            if (item.isOffDay !== undefined) {
+                dayData.isOffDay = Boolean(item.isOffDay);
+            }
+            if (tracker.mode === 'count' && item.plannedTarget !== undefined) {
+                dayData.plannedTarget = sanitizeNumber(item.plannedTarget, 0, 0, 100000);
+            }
+            if (tracker.mode === 'activity' && item.plannedActivity !== undefined) {
+                const cleanAct = sanitizeString(item.plannedActivity, 120);
+                dayData.plannedActivity = cleanAct;
+                if (cleanAct && !newSuggestions.has(cleanAct) && newSuggestions.size < 60) {
+                    newSuggestions.add(cleanAct);
+                    suggestionsChanged = true;
+                }
+            }
+            if (item.note !== undefined) {
+                dayData.note = sanitizeString(item.note, 300);
+            }
+
+            dayData.status = evaluateDayStatus(tracker, item.id, dayData, todayId);
+            dayData.updatedAt = new Date().toISOString();
+
+            monthUpdates.days[item.id] = dayData;
+            savedDaysById[item.id] = mapDayResponse(tracker, item.id, dayData, todayId);
+        }
+
+        await db.doc(monthPath).set(monthUpdates, { merge: true });
+    }
+
+    if (suggestionsChanged) {
+        await db.doc(`users/${userId}/trackers/${trackerId}`).set(
+            { suggestions: [...newSuggestions], updatedAt: new Date().toISOString() },
+            { merge: true }
+        );
+    }
+
+    return orderedIds.map(id => savedDaysById[id]);
+};
+
+// ---------------------------------------------------------------------------
+// Stats & Today Hub
+// ---------------------------------------------------------------------------
+
+const getTrackerDaysInRange = async (userId, trackerId, startDate, endDate, todayId = generateId(new Date())) => {
+    const tracker = await getTracker(userId, trackerId);
+    if (!tracker) return null;
+
+    const start = parseDateId(startDate);
+    const end = parseDateId(endDate);
+
     const monthsToFetch = [];
-    let current = new Date(start);
-    current.setUTCDate(1); // Start of month
+    const current = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1));
+    const endMonth = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), 1));
 
-    while (current <= end) {
-        monthsToFetch.push(getMonthDocPath(userId, current));
+    while (current <= endMonth) {
+        monthsToFetch.push(getTrackerMonthDocPath(userId, trackerId, current));
         current.setUTCMonth(current.getUTCMonth() + 1);
     }
 
+    const monthsData = await fetchMonthsMap(monthsToFetch);
     const allDays = [];
+
     for (const path of monthsToFetch) {
-        const doc = await db.doc(path).get();
-        if (doc.exists && doc.data().days) {
-            const daysMap = doc.data().days;
-            Object.keys(daysMap).sort().forEach(dateId => {
-                if (dateId >= startDate && dateId <= endDate) {
-                    allDays.push(mapFirestoreDay(dateId, daysMap[dateId]));
-                }
-            });
-        }
+        const daysMap = monthsData[path] || {};
+        Object.keys(daysMap).sort().forEach(dateId => {
+            if (dateId >= startDate && dateId <= endDate) {
+                allDays.push(mapDayResponse(tracker, dateId, daysMap[dateId], todayId));
+            }
+        });
     }
 
     return allDays;
 };
 
-const getActivities = async (userId) => {
-    // Fetch global activities
-    const globalSnapshot = await db.collection('activity_types').orderBy('name', 'asc').get();
-    const globalActivities = globalSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data(), userId: null }));
+const getTodayOverview = async (userId, todayId = generateId(new Date())) => {
+    const trackers = await getTrackers(userId, { includeArchived: false });
+    const todayDate = parseDateId(todayId);
+    const monday = getMonday(todayDate);
+    const sunday = new Date(monday);
+    sunday.setUTCDate(monday.getUTCDate() + 6);
 
-    // Fetch user-specific activities
-    const userSnapshot = await db.collection(`users/${userId}/activities`).orderBy('name', 'asc').get();
-    const userActivities = userSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data(), userId }));
+    const items = await Promise.all(trackers.map(async (tracker) => {
+        const startMonth = getTrackerMonthDocPath(userId, tracker.id, monday);
+        const endMonth = getTrackerMonthDocPath(userId, tracker.id, sunday);
+        const monthsData = await fetchMonthsMap([...new Set([startMonth, endMonth])]);
 
-    return [...globalActivities, ...userActivities].sort((a, b) => a.name.localeCompare(b.name));
+        let todayDay = null;
+        let plannedTotal = 0;
+        let actualTotal = 0;
+        let loggedDays = 0;
+        let winDays = 0;
+        let zeroDays = 0;
+        let trackableDays = 0;
+
+        for (let i = 0; i < 7; i++) {
+            const d = new Date(monday);
+            d.setUTCDate(monday.getUTCDate() + i);
+            const id = generateId(d);
+            const mPath = getTrackerMonthDocPath(userId, tracker.id, d);
+            const stored = monthsData[mPath][id];
+            const raw = stored || createDefaultDay(tracker, id, d);
+            const mapped = mapDayResponse(tracker, id, raw, todayId);
+
+            if (id === todayId) {
+                todayDay = mapped;
+            }
+
+            if (!mapped.isOffDay) {
+                trackableDays++;
+                if (tracker.mode === 'count') {
+                    plannedTotal += Number(mapped.plannedTarget || 0);
+                    if (mapped.logged && mapped.actualValue !== null) {
+                        loggedDays++;
+                        actualTotal += Number(mapped.actualValue);
+                        if (mapped.actualValue === 0) zeroDays++;
+                    }
+                } else {
+                    if (mapped.logged) loggedDays++;
+                }
+
+                if (isDayWin(mapped.status)) {
+                    winDays++;
+                }
+            }
+        }
+
+        return {
+            tracker,
+            today: todayDay,
+            weekSummary: {
+                plannedTotal: Math.round(plannedTotal * 100) / 100,
+                actualTotal: Math.round(actualTotal * 100) / 100,
+                loggedDays,
+                winDays,
+                zeroDays,
+                trackableDays
+            }
+        };
+    }));
+
+    return {
+        todayId,
+        items
+    };
 };
 
 module.exports = {
-    getWeek,
-    updateDay,
-    getDaysInRange,
-    getActivities,
     ensureUser,
     getUserProfile,
     updateUserProfile,
-    deleteActivity
+    getTrackers,
+    getTracker,
+    createTracker,
+    updateTracker,
+    deleteTracker,
+    getTrackerWeek,
+    updateTrackerDay,
+    batchPlanWeek,
+    getTrackerDaysInRange,
+    getTodayOverview
 };
-
