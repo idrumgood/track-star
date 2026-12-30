@@ -15,6 +15,7 @@ import {
     BarChart3,
     Calendar,
     CheckSquare,
+    ClipboardCheck,
     LogOut,
     Moon,
     Settings,
@@ -162,6 +163,10 @@ const logout = async () => {
       >
         <Calendar :size="15" />
         <span>Weekly Plan</span>
+      </router-link>
+      <router-link to="/review" class="nav-item" active-class="active">
+        <ClipboardCheck :size="15" />
+        <span>Review</span>
       </router-link>
       <router-link to="/stats" class="nav-item" active-class="active">
         <BarChart3 :size="15" />

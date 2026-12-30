@@ -60,3 +60,11 @@ export const formatShortRelativeDate = (dateId, todayId = getLocalTodayId()) => 
     const wd = WEEKDAY_SHORT[d.getUTCDay()];
     return `${wd} ${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
 };
+
+export const formatWeekRangeLabel = (weekStart, weekEnd) => {
+    if (!weekStart || !weekEnd) return '';
+    const s = new Date(`${weekStart}T12:00:00Z`);
+    const e = new Date(`${weekEnd}T12:00:00Z`);
+    const fmt = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    return `${fmt(s)} – ${fmt(e)}`;
+};

@@ -1,6 +1,7 @@
 const { updateDay, batchPlanWeek } = require('../src/controllers/weekController');
 const { getStats } = require('../src/controllers/statsController');
 const { createTracker, updateTracker, getTodayOverview } = require('../src/controllers/trackerController');
+const { getWeeklyReview, completeWeeklyReview } = require('../src/controllers/reviewController');
 const store = require('../src/db/store');
 
 jest.mock('../src/db/store');
@@ -154,6 +155,75 @@ describe('Security and Validation', () => {
 
             expect(res.status).toHaveBeenCalledWith(400);
             expect(res.json).toHaveBeenCalledWith({ error: 'Invalid start or end date format' });
+        });
+    });
+
+    describe('reviewController', () => {
+        test('getWeeklyReview rejects invalid date format and defaults to previous week', async () => {
+            req.query = { today: '2025-12-30', date: 'bad-date' };
+            await getWeeklyReview(req, res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(store.getWeeklyReview).not.toHaveBeenCalled();
+
+            res.status.mockClear();
+            req.query = { today: '2025-12-30' }; // Tuesday -> current Mon 12/29 -> prev Mon 12/22
+            store.getWeeklyReview.mockResolvedValue({ weekStart: '2025-12-22', trackers: [] });
+            await getWeeklyReview(req, res);
+            expect(store.getWeeklyReview).toHaveBeenCalledWith(
+                'user123',
+                new Date('2025-12-22T00:00:00.000Z'),
+                '2025-12-30'
+            );
+        });
+
+        test('completeWeeklyReview validates payload, sanitizes reflection, and saves batch plans', async () => {
+            req.body = { weekStart: 'invalid' };
+            await completeWeeklyReview(req, res);
+            expect(res.status).toHaveBeenCalledWith(400);
+
+            res.status.mockClear();
+            req.body = {
+                weekStart: '2025-12-22',
+                reflection: '<script>x</script>Great week',
+                plans: [
+                    {
+                        trackerId: 'trk_1',
+                        days: [{ id: '2025-12-29', plannedTarget: 1, isOffDay: false }]
+                    }
+                ],
+                today: '2025-12-30'
+            };
+            store.saveWeeklyReviewDoc.mockResolvedValue({ weekStart: '2025-12-22', reflection: 'Great week' });
+            store.batchPlanWeek.mockResolvedValue([{ id: '2025-12-29' }]);
+
+            await completeWeeklyReview(req, res);
+
+            expect(store.saveWeeklyReviewDoc).toHaveBeenCalledWith(
+                'user123',
+                '2025-12-22',
+                expect.objectContaining({ reflection: 'Great week', completedAt: expect.any(String) })
+            );
+            expect(store.batchPlanWeek).toHaveBeenCalledWith(
+                'user123',
+                'trk_1',
+                [{ id: '2025-12-29', plannedTarget: 1, isOffDay: false }],
+                '2025-12-30'
+            );
+            expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ plannedTrackersCount: 1 }));
+        });
+
+        test('completeWeeklyReview supports dismissing prompt', async () => {
+            req.body = { weekStart: '2025-12-22', dismissed: true };
+            store.saveWeeklyReviewDoc.mockResolvedValue({ weekStart: '2025-12-22', dismissedAt: 'now' });
+
+            await completeWeeklyReview(req, res);
+
+            expect(store.saveWeeklyReviewDoc).toHaveBeenCalledWith(
+                'user123',
+                '2025-12-22',
+                expect.objectContaining({ dismissedAt: expect.any(String) })
+            );
+            expect(store.batchPlanWeek).not.toHaveBeenCalled();
         });
     });
 });
