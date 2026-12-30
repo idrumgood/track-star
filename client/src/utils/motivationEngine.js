@@ -1,7 +1,8 @@
 import { formatUnit } from './trackerTemplates';
 
 /**
- * Generates a contextual, non-judgmental motivational blip when a user logs a day.
+ * Generates a contextual, grounded motivational blip when a user logs a day.
+ * Returns Lucide icon names (rendered via TrackerIcon) — no emojis.
  */
 export const getLogBlip = (tracker, day, weekDays = []) => {
     if (!tracker || !day) return null;
@@ -22,12 +23,12 @@ export const getLogBlip = (tracker, day, weekDays = []) => {
 
             if (actual === 0) {
                 const detail = zeroDaysThisWeek > 1
-                    ? `That's ${zeroDaysThisWeek} zero-${unitPlural} days this week — awesome momentum!`
-                    : `Zero ${unitPlural} logged. Your future self is cheering for you.`;
+                    ? `${zeroDaysThisWeek} zero-${unitPlural} days logged this week.`
+                    : `Zero ${unitPlural} logged. Strong discipline.`;
                 return {
                     tone: 'zero',
-                    icon: '🌟',
-                    title: 'Zero-Day Logged!',
+                    icon: 'award',
+                    title: 'Zero-Day Logged',
                     message: detail
                 };
             }
@@ -35,23 +36,22 @@ export const getLogBlip = (tracker, day, weekDays = []) => {
             if (actual <= target) {
                 const underBy = Math.round((target - actual) * 100) / 100;
                 const detail = underBy > 0
-                    ? `${underBy} under your daily target of ${target}. Great mindful pacing!`
-                    : `Right on your target of ${target} ${unit}. Consistency wins!`;
+                    ? `${underBy} under your daily cap of ${target}. Solid pacing.`
+                    : `Right on your target of ${target} ${unit}.`;
                 return {
                     tone: 'win',
-                    icon: '✨',
-                    title: 'On Target!',
+                    icon: 'check-circle',
+                    title: 'On Target',
                     message: detail
                 };
             }
 
-            // Over target — supportive & non-judgmental (Sunnyside philosophy)
             const overBy = Math.round((actual - target) * 100) / 100;
             return {
                 tone: 'gentle',
-                icon: '💛',
+                icon: 'trending-down',
                 title: `Logged (${overBy} over plan)`,
-                message: 'Honest tracking is what drives real change. No guilt — tomorrow is a fresh slate!'
+                message: 'Honest logging drives long-term progress. Reset tomorrow.'
             };
         }
 
@@ -61,16 +61,16 @@ export const getLogBlip = (tracker, day, weekDays = []) => {
             if (bonus > 0) {
                 return {
                     tone: 'zero',
-                    icon: '🚀',
-                    title: 'Above & Beyond!',
-                    message: `${actual} ${unit} logged — ${bonus} past today's goal!`
+                    icon: 'zap',
+                    title: 'Above Target',
+                    message: `${actual} ${unit} logged — ${bonus} past today’s goal.`
                 };
             }
             return {
                 tone: 'win',
-                icon: '🎯',
-                title: 'Target Hit!',
-                message: `You hit ${actual} ${unit} for ${tracker.name}. Nice work!`
+                icon: 'check-circle',
+                title: 'Target Hit',
+                message: `${actual} ${unit} completed for ${tracker.name}.`
             };
         }
 
@@ -78,28 +78,27 @@ export const getLogBlip = (tracker, day, weekDays = []) => {
             const remaining = Math.round((target - actual) * 100) / 100;
             return {
                 tone: 'progress',
-                icon: '💪',
+                icon: 'trending-up',
                 title: 'Progress Logged',
-                message: `${actual} / ${target} ${unitPlural} — ${remaining} more to hit today's goal.`
+                message: `${actual} / ${target} ${unitPlural} — ${remaining} remaining today.`
             };
         }
 
         return null;
     }
 
-    // activity or binary
     if (day.status === 'completed') {
         const completedCount = weekDays.filter(d => d.status === 'completed').length;
         const suffix = completedCount > 1
-            ? ` That's ${completedCount} completed this week!`
-            : ' Strong start to the week!';
+            ? ` ${completedCount} completed this week.`
+            : ' Solid start to the week.';
         const label = tracker.mode === 'activity' && day.plannedActivity
-            ? `"${day.plannedActivity}" checked off!`
-            : `${tracker.name} checked off!`;
+            ? `${day.plannedActivity} completed.`
+            : `${tracker.name} completed.`;
         return {
             tone: 'win',
-            icon: '✅',
-            title: 'Nice Work!',
+            icon: 'check-circle',
+            title: 'Session Logged',
             message: `${label}${suffix}`
         };
     }
@@ -108,7 +107,7 @@ export const getLogBlip = (tracker, day, weekDays = []) => {
 };
 
 /**
- * Computes a weekly reflection / insight banner for a tracker's current week view.
+ * Computes a concise weekly reflection strip for a tracker's weekly view.
  */
 export const getWeeklyInsight = (tracker, weekDays = [], todayId = '') => {
     if (!tracker || !weekDays.length) return null;
@@ -117,8 +116,8 @@ export const getWeeklyInsight = (tracker, weekDays = [], todayId = '') => {
     if (!trackable.length) {
         return {
             tone: 'neutral',
-            icon: '😌',
-            headline: 'Rest Week',
+            icon: 'moon',
+            headline: 'Scheduled Off Week',
             detail: 'All days this week are marked as off days.'
         };
     }
@@ -135,68 +134,66 @@ export const getWeeklyInsight = (tracker, weekDays = [], todayId = '') => {
         if (tracker.direction === 'at_most') {
             if (loggedDays.length === 0) {
                 const baselineNote = tracker.baselineWeekly && plannedTotal < tracker.baselineWeekly
-                    ? ` That's ${Math.round(((tracker.baselineWeekly - plannedTotal) / tracker.baselineWeekly) * 100)}% below your ${tracker.baselineWeekly}/${unitPlural} baseline.`
+                    ? ` ${Math.round(((tracker.baselineWeekly - plannedTotal) / tracker.baselineWeekly) * 100)}% below your ${tracker.baselineWeekly}/wk baseline.`
                     : '';
                 return {
                     tone: 'neutral',
-                    icon: '🗓️',
-                    headline: `Weekly plan: ${plannedTotal} ${unitPlural}`,
-                    detail: `Check in each day to build awareness and stay on track.${baselineNote}`
+                    icon: 'calendar',
+                    headline: `Weekly cap: ${plannedTotal} ${unitPlural}`,
+                    detail: `Log each day to stay calibrated.${baselineNote}`
                 };
             }
 
             if (unloggedPast > 0) {
                 return {
                     tone: 'gentle',
-                    icon: '📝',
-                    headline: `${unloggedPast} past ${unloggedPast === 1 ? 'day' : 'days'} waiting for check-in`,
-                    detail: `${actualTotal} of ${plannedTotal} ${unitPlural} logged so far${zeroDays ? ` • ${zeroDays} zero-days!` : ''}.`
+                    icon: 'calendar',
+                    headline: `${unloggedPast} past ${unloggedPast === 1 ? 'day' : 'days'} need check-in`,
+                    detail: `${actualTotal} of ${plannedTotal} ${unitPlural} logged${zeroDays ? ` · ${zeroDays} zero-days` : ''}.`
                 };
             }
 
             if (actualTotal <= plannedTotal) {
                 const remaining = Math.round((plannedTotal - actualTotal) * 100) / 100;
                 const baselineNote = tracker.baselineWeekly && actualTotal < tracker.baselineWeekly
-                    ? ` Down from your ${tracker.baselineWeekly}/wk baseline!`
+                    ? ` Down from your ${tracker.baselineWeekly}/wk baseline.`
                     : '';
                 return {
                     tone: 'win',
-                    icon: '🌟',
-                    headline: `${onTargetDays}/${loggedDays.length} logged days on target${zeroDays ? ` • ${zeroDays} zero-days` : ''}`,
-                    detail: `${remaining} ${unitPlural} remaining in this week's plan.${baselineNote}`
+                    icon: 'award',
+                    headline: `${onTargetDays}/${loggedDays.length} days on target${zeroDays ? ` · ${zeroDays} zero-days` : ''}`,
+                    detail: `${remaining} ${unitPlural} remaining in this week’s budget.${baselineNote}`
                 };
             }
 
             const over = Math.round((actualTotal - plannedTotal) * 100) / 100;
             return {
                 tone: 'gentle',
-                icon: '💛',
-                headline: `${over} ${unitPlural} over this week's plan`,
-                detail: `You've still logged ${loggedDays.length} days${zeroDays ? ` and banked ${zeroDays} zero-days` : ''} — every check-in builds momentum.`
+                icon: 'trending-down',
+                headline: `${over} ${unitPlural} over weekly plan`,
+                detail: `${loggedDays.length} days logged${zeroDays ? ` · ${zeroDays} zero-days banked` : ''}. Stay consistent with check-ins.`
             };
         }
 
-        // count + at_least
         const pct = plannedTotal > 0 ? Math.min(100, Math.round((actualTotal / plannedTotal) * 100)) : 0;
         if (actualTotal >= plannedTotal && plannedTotal > 0) {
             return {
                 tone: 'win',
-                icon: '🏆',
-                headline: `Weekly goal reached! (${actualTotal} / ${plannedTotal} ${unitPlural})`,
-                detail: `${onTargetDays} days hit target this week. Keep rolling!`
+                icon: 'award',
+                headline: `Weekly goal reached (${actualTotal} / ${plannedTotal} ${unitPlural})`,
+                detail: `${onTargetDays} days hit target this week.`
             };
         }
         return {
             tone: loggedDays.length > 0 ? 'progress' : 'neutral',
-            icon: '📈',
+            icon: 'trending-up',
             headline: `${actualTotal} / ${plannedTotal} ${unitPlural} logged (${pct}%)`,
             detail: loggedDays.length > 0
                 ? `${onTargetDays} of ${trackable.length} days at target so far.`
-                : `Log your daily progress to watch your week fill up.`
+                : 'Log daily progress to build weekly volume.'
         };
     }
 
-    // activity or binary
     const completed = trackable.filter(d => d.status === 'completed').length;
     const dueTrackable = trackable.filter(d => !todayId || d.id <= todayId).length;
     const pct = trackable.length > 0 ? Math.round((completed / trackable.length) * 100) : 0;
@@ -204,25 +201,25 @@ export const getWeeklyInsight = (tracker, weekDays = [], todayId = '') => {
     if (completed === trackable.length) {
         return {
             tone: 'win',
-            icon: '🏆',
-            headline: 'Perfect Week!',
-            detail: `All ${completed} planned days completed. Incredible consistency!`
+            icon: 'award',
+            headline: 'Perfect Week',
+            detail: `All ${completed} planned sessions completed.`
         };
     }
 
     if (completed > 0 && completed >= dueTrackable) {
         return {
             tone: 'win',
-            icon: '🔥',
-            headline: `On pace — ${completed}/${trackable.length} done (${pct}%)`,
-            detail: 'You have completed every scheduled day so far this week!'
+            icon: 'flame',
+            headline: `On pace — ${completed}/${trackable.length} completed (${pct}%)`,
+            detail: 'Every scheduled day to date is checked off.'
         };
     }
 
     return {
         tone: completed > 0 ? 'progress' : 'neutral',
-        icon: '📅',
+        icon: 'calendar',
         headline: `${completed} of ${trackable.length} planned days completed`,
-        detail: 'Tap any day card to check it off, or use Plan Week to adjust your schedule.'
+        detail: 'Click any day to log completion or open Plan Week to adjust targets.'
     };
 };

@@ -1,5 +1,7 @@
 <script setup>
+import { X } from 'lucide-vue-next';
 import { useToast } from '../composables/useToast';
+import TrackerIcon from './TrackerIcon.vue';
 
 const { toasts, dismissToast } = useToast();
 </script>
@@ -10,17 +12,21 @@ const { toasts, dismissToast } = useToast();
       <div
         v-for="toast in toasts"
         :key="toast.id"
-        class="toast-card glass-panel"
+        class="toast-card"
         :class="`tone-${toast.tone}`"
         :style="toast.color ? { '--toast-accent': toast.color } : {}"
         @click="dismissToast(toast.id)"
       >
-        <div class="toast-icon">{{ toast.icon }}</div>
+        <div class="toast-icon">
+          <TrackerIcon :name="toast.icon" :size="18" />
+        </div>
         <div class="toast-body">
           <div class="toast-title">{{ toast.title }}</div>
           <div class="toast-message">{{ toast.message }}</div>
         </div>
-        <button class="toast-close" @click.stop="dismissToast(toast.id)" aria-label="Dismiss">×</button>
+        <button class="toast-close" @click.stop="dismissToast(toast.id)" aria-label="Dismiss">
+          <X :size="15" />
+        </button>
       </div>
     </transition-group>
   </div>
@@ -29,13 +35,13 @@ const { toasts, dismissToast } = useToast();
 <style scoped>
 .toast-host {
   position: fixed;
-  bottom: 72px;
+  bottom: 20px;
   right: 20px;
   z-index: 2000;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 360px;
+  gap: 8px;
+  max-width: 340px;
   width: calc(100vw - 32px);
   pointer-events: none;
 }
@@ -45,10 +51,11 @@ const { toasts, dismissToast } = useToast();
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 14px 16px;
-  border-left: 4px solid var(--toast-accent, var(--accent-primary));
-  background: var(--surface-solid);
-  box-shadow: var(--shadow-lg);
+  padding: 12px 14px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--toast-accent, var(--accent-primary));
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
@@ -61,10 +68,14 @@ const { toasts, dismissToast } = useToast();
 }
 
 .toast-icon {
-  font-size: 1.5rem;
-  line-height: 1;
+  color: var(--toast-accent, var(--accent-primary));
   flex-shrink: 0;
   margin-top: 2px;
+  display: flex;
+}
+
+.toast-card.tone-gentle .toast-icon {
+  color: var(--accent-warning);
 }
 
 .toast-body {
@@ -74,12 +85,12 @@ const { toasts, dismissToast } = useToast();
 
 .toast-title {
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   color: var(--text-primary);
 }
 
 .toast-message {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: var(--text-secondary);
   line-height: 1.4;
   margin-top: 2px;
@@ -88,9 +99,8 @@ const { toasts, dismissToast } = useToast();
 .toast-close {
   background: transparent;
   color: var(--text-muted);
-  font-size: 1.2rem;
-  line-height: 1;
-  padding: 0 4px;
+  display: flex;
+  padding: 2px;
 }
 
 .toast-close:hover {
@@ -99,24 +109,24 @@ const { toasts, dismissToast } = useToast();
 
 .toast-slide-enter-active,
 .toast-slide-leave-active {
-  transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .toast-slide-enter-from {
   opacity: 0;
-  transform: translateY(16px) scale(0.96);
+  transform: translateY(10px);
 }
 
 .toast-slide-leave-to {
   opacity: 0;
-  transform: translateX(24px) scale(0.96);
+  transform: translateX(16px);
 }
 
 @media (max-width: 600px) {
   .toast-host {
-    bottom: 16px;
-    right: 16px;
-    left: 16px;
+    bottom: 12px;
+    right: 12px;
+    left: 12px;
     max-width: none;
   }
 }

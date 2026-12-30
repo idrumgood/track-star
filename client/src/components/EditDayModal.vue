@@ -1,5 +1,7 @@
 <script setup>
 import { ref, reactive, watch, computed } from 'vue';
+import { Plus, X } from 'lucide-vue-next';
+import TrackerIcon from './TrackerIcon.vue';
 import { getLocalTodayId } from '../utils/dateHelpers';
 
 const props = defineProps({
@@ -113,26 +115,32 @@ const save = () => {
 
 <template>
   <div v-if="isOpen && dayData" class="modal-backdrop" @click.self="$emit('close')">
-    <div class="modal glass-panel" :style="{ '--modal-accent': tracker?.color || '#10b981' }">
+    <div class="modal flat-card" :style="{ '--modal-accent': tracker?.color || '#16c784' }">
       <div class="modal-header">
-        <div>
-          <h2>{{ dayData.dayName }} — {{ dayData.id }}</h2>
-          <span class="modal-sub">{{ tracker?.icon }} {{ tracker?.name }}</span>
+        <div class="title-row">
+          <span class="icon-badge">
+            <TrackerIcon :name="tracker?.icon" :size="16" />
+          </span>
+          <div>
+            <h2>{{ dayData.dayName }} · <span class="mono">{{ dayData.id }}</span></h2>
+            <span class="micro-label">{{ tracker?.name }}</span>
+          </div>
         </div>
-        <button class="close-btn" @click="$emit('close')" aria-label="Close">×</button>
+        <button class="close-btn" @click="$emit('close')" aria-label="Close">
+          <X :size="16" />
+        </button>
       </div>
 
       <div class="modal-body">
         <label class="checkbox-label">
           <input type="checkbox" v-model="formState.isOffDay" />
-          <span>{{ mode === 'activity' ? 'Mark as Rest Day' : 'Mark as Off Day (neutral for streaks)' }}</span>
+          <span>{{ mode === 'activity' ? 'Mark as Rest Day' : 'Mark as Off Day' }}</span>
         </label>
 
-        <!-- COUNT MODE FIELDS -->
         <template v-if="mode === 'count'">
           <div class="form-group" :class="{ disabled: formState.isOffDay }">
             <label>
-              {{ tracker.direction === 'at_most' ? `Planned Limit (${tracker.unit})` : `Daily Target (${tracker.unit})` }}
+              {{ tracker.direction === 'at_most' ? `Planned Cap (${tracker.unit})` : `Daily Target (${tracker.unit})` }}
             </label>
             <input
               type="number"
@@ -164,20 +172,19 @@ const save = () => {
           </div>
         </template>
 
-        <!-- ACTIVITY MODE FIELDS -->
         <template v-if="mode === 'activity'">
           <div class="form-group" :class="{ disabled: formState.isOffDay }">
-            <label>Planned Activity</label>
+            <label>Planned Session</label>
             <div class="autocomplete-wrapper">
               <input
                 type="text"
                 v-model="formState.plannedActivity"
-                placeholder="e.g. 5k Run, Upper Body Lift..."
+                placeholder="e.g. 5k Run, Upper Body..."
                 :disabled="formState.isOffDay"
                 @focus="showSuggestions = true"
                 @blur="hideSuggestions"
               />
-              <div v-if="filteredSuggestions.length" class="suggestions glass-panel">
+              <div v-if="filteredSuggestions.length" class="suggestions flat-card">
                 <div
                   v-for="name in filteredSuggestions"
                   :key="name"
@@ -191,40 +198,43 @@ const save = () => {
           </div>
 
           <div class="form-group">
-            <label>Bonus / Extra Activities</label>
+            <label>Bonus Activities</label>
             <div v-if="formState.extras.length" class="extras-list">
               <div v-for="(extra, idx) in formState.extras" :key="idx" class="extra-tag">
-                {{ extra }}
-                <span @click="removeExtra(idx)" class="remove-extra">×</span>
+                <span>{{ extra }}</span>
+                <button type="button" @click="removeExtra(idx)" class="remove-extra">
+                  <X :size="12" />
+                </button>
               </div>
             </div>
             <div class="add-extra">
               <input
                 type="text"
                 v-model="newExtra"
-                placeholder="Add bonus activity (e.g. Walk, Stretching)"
+                placeholder="Add bonus (e.g. Walk, Mobility)"
                 @keyup.enter="addExtra"
               />
-              <button type="button" @click="addExtra" class="btn-secondary">+</button>
+              <button type="button" @click="addExtra" class="btn-secondary">
+                <Plus :size="15" />
+              </button>
             </div>
           </div>
         </template>
 
-        <!-- NOTE (ALL MODES) -->
         <div class="form-group">
-          <label>Daily Note <span class="opt">(optional)</span></label>
+          <label>Note <span class="opt">(optional)</span></label>
           <textarea
             v-model="formState.note"
             rows="2"
             maxlength="300"
-            placeholder="How did today feel? Any context worth remembering..."
+            placeholder="Quick context or reflection..."
           ></textarea>
         </div>
       </div>
 
       <div class="modal-footer">
         <button class="btn-secondary" @click="$emit('close')">Cancel</button>
-        <button class="btn-primary" :style="{ backgroundColor: tracker?.color || '#10b981' }" @click="save">
+        <button class="btn-primary save-accent" :style="{ backgroundColor: tracker?.color || '#16c784' }" @click="save">
           Save Day
         </button>
       </div>
@@ -236,8 +246,7 @@ const save = () => {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(9, 14, 26, 0.7);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.72);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -247,49 +256,64 @@ const save = () => {
 
 .modal {
   width: 100%;
-  max-width: 480px;
-  background: var(--surface-solid);
-  border: 1px solid var(--glass-border-strong);
+  max-width: 460px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
 }
 
 .modal-header {
-  padding: 18px 20px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--modal-accent) 14%, var(--surface-raised));
+  color: var(--modal-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .modal-header h2 {
-  font-size: 1.2rem;
-}
-
-.modal-sub {
-  font-size: 0.84rem;
-  color: var(--text-secondary);
+  font-size: 1.08rem;
 }
 
 .close-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--surface-subtle);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
   color: var(--text-secondary);
-  font-size: 1.3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .modal-body {
-  padding: 20px;
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .checkbox-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-primary);
   cursor: pointer;
@@ -298,7 +322,7 @@ const save = () => {
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .form-group.disabled {
@@ -315,12 +339,12 @@ const save = () => {
 .clear-link {
   background: transparent;
   color: var(--accent-danger);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
 }
 
 label {
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -336,10 +360,10 @@ textarea {
   background: var(--surface-input);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 9px 11px;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   width: 100%;
 }
 
@@ -358,16 +382,16 @@ textarea:focus {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background: var(--surface-solid);
-  border: 1px solid var(--glass-border-strong);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
   z-index: 20;
   overflow: hidden;
 }
 
 .suggestion-item {
-  padding: 10px 12px;
+  padding: 9px 12px;
   cursor: pointer;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
   color: var(--text-primary);
 }
 
@@ -382,20 +406,21 @@ textarea:focus {
 }
 
 .extra-tag {
-  background: var(--surface-subtle);
-  color: var(--accent-secondary);
-  padding: 4px 10px;
-  border-radius: 99px;
-  font-size: 0.84rem;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  font-size: 0.8rem;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   border: 1px solid var(--border-color);
 }
 
 .remove-extra {
-  cursor: pointer;
-  font-weight: 700;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
 }
 
 .add-extra {
@@ -404,10 +429,14 @@ textarea:focus {
 }
 
 .modal-footer {
-  padding: 16px 20px;
+  padding: 14px 20px;
   border-top: 1px solid var(--border-color);
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
+}
+
+.save-accent {
+  color: #090b0d;
 }
 </style>

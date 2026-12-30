@@ -1,17 +1,33 @@
 export const ACCENT_PALETTE = [
-    { name: 'Emerald', value: '#10b981' },
+    { name: 'Signal Green', value: '#16c784' },
+    { name: 'Strava Orange', value: '#fc4c02' },
+    { name: 'Hevy Cobalt', value: '#267fe8' },
     { name: 'Amber', value: '#f59e0b' },
-    { name: 'Indigo', value: '#6366f1' },
-    { name: 'Sky', value: '#0ea5e9' },
-    { name: 'Violet', value: '#a855f7' },
-    { name: 'Rose', value: '#f43f5e' },
-    { name: 'Pink', value: '#ec4899' },
-    { name: 'Teal', value: '#14b8a6' }
+    { name: 'Cyan', value: '#06b6d4' },
+    { name: 'Violet', value: '#8b5cf6' },
+    { name: 'Crimson', value: '#ef4444' },
+    { name: 'Magenta', value: '#ec4899' }
 ];
 
 export const ICON_PRESETS = [
-    '🍷', '🏋️', '📚', '💧', '🧘', '🏃', '🎸', '📵',
-    '🥗', '💤', '✍️', '💊', '🚶', '☕', '🎯', '⭐'
+    { id: 'wine', label: 'Drinks' },
+    { id: 'dumbbell', label: 'Strength' },
+    { id: 'footprints', label: 'Run / Walk' },
+    { id: 'bike', label: 'Cycling' },
+    { id: 'activity', label: 'Cardio' },
+    { id: 'book-open', label: 'Reading' },
+    { id: 'droplets', label: 'Hydration' },
+    { id: 'brain', label: 'Mindfulness' },
+    { id: 'smartphone', label: 'Screen Time' },
+    { id: 'moon', label: 'Sleep' },
+    { id: 'coffee', label: 'Caffeine' },
+    { id: 'utensils', label: 'Nutrition' },
+    { id: 'pill', label: 'Supplements' },
+    { id: 'timer', label: 'Focus' },
+    { id: 'pen-line', label: 'Writing' },
+    { id: 'music', label: 'Practice' },
+    { id: 'heart', label: 'Health' },
+    { id: 'target', label: 'Goal' }
 ];
 
 export const createEmptyDefaultPlan = (mode = 'count', defaultTarget = 0) => {
@@ -29,9 +45,9 @@ export const createEmptyDefaultPlan = (mode = 'count', defaultTarget = 0) => {
 export const TRACKER_TEMPLATES = [
     {
         id: 'mindful-drinking',
-        tagline: 'Plan daily drink targets, celebrate dry days & cut back over time',
+        tagline: 'Plan daily drink caps, log dry days, and reduce weekly intake.',
         name: 'Mindful Drinking',
-        icon: '🍷',
+        icon: 'wine',
         color: '#f59e0b',
         mode: 'count',
         direction: 'at_most',
@@ -52,10 +68,10 @@ export const TRACKER_TEMPLATES = [
     },
     {
         id: 'workouts',
-        tagline: 'Classic Track Star — plan each day’s workout, rest days & extras',
+        tagline: 'Schedule daily sessions, rest days, and extra work across the week.',
         name: 'Workouts',
-        icon: '🏋️',
-        color: '#10b981',
+        icon: 'dumbbell',
+        color: '#fc4c02',
         mode: 'activity',
         direction: 'at_least',
         unit: '',
@@ -68,17 +84,17 @@ export const TRACKER_TEMPLATES = [
             '3': { target: null, label: '', isOffDay: true },
             '4': { target: null, label: 'Strength', isOffDay: false },
             '5': { target: null, label: 'Cardio', isOffDay: false },
-            '6': { target: null, label: 'Mobility / Walk', isOffDay: false },
+            '6': { target: null, label: 'Mobility', isOffDay: false },
             '0': { target: null, label: '', isOffDay: true }
         },
         suggestions: ['Running', 'Strength', 'Cycling', 'Yoga', 'Swimming', 'Walking', 'Hiking', 'HIIT']
     },
     {
         id: 'reading',
-        tagline: 'Set a daily page target and build a steady reading habit',
+        tagline: 'Set a daily page target and track weekly reading volume.',
         name: 'Daily Reading',
-        icon: '📚',
-        color: '#6366f1',
+        icon: 'book-open',
+        color: '#267fe8',
         mode: 'count',
         direction: 'at_least',
         unit: 'pages',
@@ -90,10 +106,10 @@ export const TRACKER_TEMPLATES = [
     },
     {
         id: 'hydration',
-        tagline: 'Track daily water intake with quick one-tap increments',
+        tagline: 'Log daily water intake with single-tap increments.',
         name: 'Hydration',
-        icon: '💧',
-        color: '#0ea5e9',
+        icon: 'droplets',
+        color: '#06b6d4',
         mode: 'count',
         direction: 'at_least',
         unit: 'glasses',
@@ -105,10 +121,10 @@ export const TRACKER_TEMPLATES = [
     },
     {
         id: 'meditation',
-        tagline: 'Simple daily yes/no check-in for mindfulness or any routine',
+        tagline: 'Minimal daily check-in for mindfulness or any routine.',
         name: 'Meditation',
-        icon: '🧘',
-        color: '#a855f7',
+        icon: 'brain',
+        color: '#8b5cf6',
         mode: 'binary',
         direction: 'at_least',
         unit: '',
@@ -120,10 +136,10 @@ export const TRACKER_TEMPLATES = [
     },
     {
         id: 'screen-limit',
-        tagline: 'Cap daily social media or screen time and reclaim your focus',
+        tagline: 'Cap daily screen time and stay under your weekly budget.',
         name: 'Screen-Time Cap',
-        icon: '📵',
-        color: '#f43f5e',
+        icon: 'smartphone',
+        color: '#ef4444',
         mode: 'count',
         direction: 'at_most',
         unit: 'hrs',
@@ -151,9 +167,9 @@ export const getModeLabel = (tracker) => {
     if (!tracker) return '';
     if (tracker.mode === 'count') {
         return tracker.direction === 'at_most'
-            ? `Limit (${tracker.unit || 'units'})`
-            : `Target (${tracker.unit || 'units'})`;
+            ? `LIMIT · ${(tracker.unit || 'UNITS').toUpperCase()}`
+            : `TARGET · ${(tracker.unit || 'UNITS').toUpperCase()}`;
     }
-    if (tracker.mode === 'activity') return 'Planned Activity';
-    return 'Daily Habit';
+    if (tracker.mode === 'activity') return 'PLANNED ACTIVITY';
+    return 'DAILY HABIT';
 };

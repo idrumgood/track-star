@@ -120,7 +120,7 @@ const createTracker = async (userId, input) => {
 
     const trackerDoc = {
         name,
-        icon: sanitizeString(input.icon || '⭐', 8) || '⭐',
+        icon: sanitizeString(input.icon || 'target', 32) || 'target',
         color: sanitizeColor(input.color, '#10b981'),
         mode,
         direction: mode === 'count' ? direction : 'at_least',
@@ -154,7 +154,7 @@ const updateTracker = async (userId, trackerId, input) => {
         if (cleanName) updates.name = cleanName;
     }
     if (input.icon !== undefined) {
-        const cleanIcon = sanitizeString(input.icon, 8);
+        const cleanIcon = sanitizeString(input.icon, 32);
         if (cleanIcon) updates.icon = cleanIcon;
     }
     if (input.color !== undefined) {

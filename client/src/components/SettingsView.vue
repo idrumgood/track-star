@@ -1,11 +1,13 @@
 <script setup>
 import { ref, onMounted } from 'vue';
+import { Archive, Moon, Pencil, Plus, RotateCcw, Sun, Trash2 } from 'lucide-vue-next';
 import { apiFetch } from '../utils/api';
 import { getModeLabel } from '../utils/trackerTemplates';
 import { useTheme } from '../composables/useTheme';
 import { useTrackers } from '../composables/useTrackers';
 import { useToast } from '../composables/useToast';
 import TrackerFormModal from './TrackerFormModal.vue';
+import TrackerIcon from './TrackerIcon.vue';
 
 const props = defineProps({
     user: { type: Object, required: true }
@@ -84,7 +86,7 @@ const saveProfile = async () => {
 
         if (res.ok) {
             const updated = await res.json();
-            message.value = { text: 'Profile saved!', type: 'success' };
+            message.value = { text: 'Profile saved.', type: 'success' };
             emit('profile-updated', updated);
         } else {
             message.value = { text: 'Failed to save profile.', type: 'error' };
@@ -111,10 +113,10 @@ const handleSaveTracker = async (payload) => {
     try {
         if (editingTracker.value) {
             await updateTracker(editingTracker.value.id, payload);
-            showBlip({ icon: '✅', title: 'Tracker updated', message: `${payload.name} saved.`, tone: 'win' }, { color: payload.color });
+            showBlip({ icon: 'check-circle', title: 'Tracker updated', message: `${payload.name} saved.`, tone: 'win' }, { color: payload.color });
         } else {
             await createTracker(payload);
-            showBlip({ icon: payload.icon, title: 'Tracker created', message: `${payload.name} is ready!`, tone: 'win' }, { color: payload.color });
+            showBlip({ icon: payload.icon, title: 'Tracker created', message: `${payload.name} is ready.`, tone: 'win' }, { color: payload.color });
         }
         isModalOpen.value = false;
     } catch (e) {
@@ -147,16 +149,17 @@ onMounted(() => {
 
 <template>
   <div class="settings-view">
-    <header class="glass-panel">
+    <header class="settings-header flat-card">
+      <span class="micro-label">PREFERENCES</span>
       <h1>Settings</h1>
-      <p>Manage your profile, theme, and trackers.</p>
     </header>
 
     <div class="settings-grid">
-      <!-- Profile & Theme Column -->
       <div class="left-col">
-        <section class="settings-section glass-panel">
+        <section class="settings-section flat-card">
+          <span class="micro-label">ACCOUNT</span>
           <h2>Profile</h2>
+
           <div v-if="isLoadingProfile" class="skeleton-loader"></div>
           <div v-else class="form-group">
             <label for="displayName">Display Name</label>
@@ -179,47 +182,48 @@ onMounted(() => {
           </div>
         </section>
 
-        <section class="settings-section glass-panel">
-          <h2>Appearance</h2>
-          <p class="subtitle">Choose how Track Star looks on your device.</p>
+        <section class="settings-section flat-card">
+          <span class="micro-label">DISPLAY</span>
+          <h2>Theme</h2>
           <div class="theme-grid">
             <button
               class="theme-card"
               :class="{ active: theme === 'dark' }"
               @click="selectTheme('dark')"
             >
-              <span class="theme-emoji">🌙</span>
-              <strong>Dark Mode</strong>
-              <span>Deep slate & crisp accents</span>
+              <Moon :size="18" />
+              <strong>Dark</strong>
+              <span>Matte carbon</span>
             </button>
             <button
               class="theme-card"
               :class="{ active: theme === 'light' }"
               @click="selectTheme('light')"
             >
-              <span class="theme-emoji">☀️</span>
-              <strong>Light Mode</strong>
-              <span>Warm daylight porcelain</span>
+              <Sun :size="18" />
+              <strong>Light</strong>
+              <span>Clean daylight</span>
             </button>
           </div>
         </section>
       </div>
 
-      <!-- Manage Trackers Column -->
-      <section class="settings-section glass-panel">
+      <section class="settings-section flat-card">
         <div class="section-header-row">
           <div>
-            <h2>Your Trackers</h2>
-            <p class="subtitle">Edit schedules, archive pauses, or add new habits.</p>
+            <span class="micro-label">HABITS</span>
+            <h2>Manage Trackers</h2>
           </div>
-          <button class="btn-primary" @click="openNewTracker">+ New</button>
+          <button class="btn-primary" @click="openNewTracker">
+            <Plus :size="15" /> New
+          </button>
         </div>
 
         <div v-if="isLoadingTrackers" class="skeleton-loader"></div>
 
         <div v-else class="trackers-manage-list">
           <div v-if="activeTrackers.length === 0" class="empty-state">
-            No active trackers yet. Click "+ New" to create one.
+            No active trackers yet.
           </div>
 
           <div
@@ -229,24 +233,30 @@ onMounted(() => {
             :style="{ '--row-accent': t.color }"
           >
             <div class="tracker-row-info">
-              <span class="row-dot"></span>
-              <span class="row-icon">{{ t.icon }}</span>
+              <span class="row-badge">
+                <TrackerIcon :name="t.icon" :size="15" />
+              </span>
               <div>
                 <strong>{{ t.name }}</strong>
-                <span class="row-meta">{{ getModeLabel(t) }}</span>
+                <span class="micro-label">{{ getModeLabel(t) }}</span>
               </div>
             </div>
 
             <div class="tracker-row-actions">
-              <button class="row-btn" @click="openEditTracker(t)">Edit</button>
-              <button class="row-btn" @click="toggleArchive(t)">Archive</button>
-              <button class="row-btn danger" @click="handleDeleteTracker(t)">Delete</button>
+              <button class="icon-action" @click="openEditTracker(t)" title="Edit">
+                <Pencil :size="14" />
+              </button>
+              <button class="icon-action" @click="toggleArchive(t)" title="Archive">
+                <Archive :size="14" />
+              </button>
+              <button class="icon-action danger" @click="handleDeleteTracker(t)" title="Delete">
+                <Trash2 :size="14" />
+              </button>
             </div>
           </div>
 
-          <!-- Archived Trackers -->
           <template v-if="archivedTrackers.length > 0">
-            <h3 class="archived-heading">Archived</h3>
+            <span class="micro-label archived-heading">ARCHIVED</span>
             <div
               v-for="t in archivedTrackers"
               :key="t.id"
@@ -254,17 +264,22 @@ onMounted(() => {
               :style="{ '--row-accent': t.color }"
             >
               <div class="tracker-row-info">
-                <span class="row-dot"></span>
-                <span class="row-icon">{{ t.icon }}</span>
+                <span class="row-badge">
+                  <TrackerIcon :name="t.icon" :size="15" />
+                </span>
                 <div>
                   <strong>{{ t.name }}</strong>
-                  <span class="row-meta">{{ getModeLabel(t) }}</span>
+                  <span class="micro-label">{{ getModeLabel(t) }}</span>
                 </div>
               </div>
 
               <div class="tracker-row-actions">
-                <button class="row-btn" @click="toggleArchive(t)">Restore</button>
-                <button class="row-btn danger" @click="handleDeleteTracker(t)">Delete</button>
+                <button class="icon-action" @click="toggleArchive(t)" title="Restore">
+                  <RotateCcw :size="14" />
+                </button>
+                <button class="icon-action danger" @click="handleDeleteTracker(t)" title="Delete">
+                  <Trash2 :size="14" />
+                </button>
               </div>
             </div>
           </template>
@@ -285,43 +300,38 @@ onMounted(() => {
 .settings-view {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
+  gap: var(--space-4);
 }
 
-header {
-  padding: 20px 24px;
+.settings-header {
+  padding: var(--space-5);
 }
 
-header h1 {
-  font-size: 1.8rem;
-}
-
-header p {
-  color: var(--text-secondary);
+.settings-header h1 {
+  font-size: 1.55rem;
   margin-top: 2px;
 }
 
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: var(--spacing-md);
+  gap: var(--space-4);
   align-items: start;
 }
 
 .left-col {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
+  gap: var(--space-4);
 }
 
 .settings-section {
-  padding: 22px 24px;
+  padding: var(--space-5);
 }
 
 .settings-section h2 {
-  font-size: 1.3rem;
-  color: var(--accent-primary);
-  margin-bottom: 6px;
+  font-size: 1.15rem;
+  margin: 2px 0 var(--space-4);
 }
 
 .section-header-row {
@@ -329,13 +339,10 @@ header p {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-  margin-bottom: 14px;
 }
 
-.subtitle {
-  font-size: 0.88rem;
-  color: var(--text-secondary);
-  margin-bottom: 14px;
+.section-header-row h2 {
+  margin-bottom: var(--space-4);
 }
 
 .form-group {
@@ -345,7 +352,7 @@ header p {
 }
 
 label {
-  font-size: 0.86rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -353,10 +360,10 @@ label {
 input {
   background: var(--surface-input);
   border: 1px solid var(--border-color);
-  padding: 10px 12px;
+  padding: 9px 11px;
   border-radius: var(--radius-sm);
   color: var(--text-primary);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   font-family: inherit;
 }
 
@@ -367,11 +374,11 @@ input:focus {
 
 .avatar-preview {
   margin-top: 4px;
-  width: 58px;
-  height: 58px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   overflow: hidden;
-  border: 2px solid var(--accent-primary);
+  border: 1px solid var(--border-strong);
 }
 
 .avatar-preview img {
@@ -381,23 +388,22 @@ input:focus {
 }
 
 .save-btn {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .message {
-  padding: 9px;
-  border-radius: var(--radius-sm);
-  font-size: 0.88rem;
-  text-align: center;
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  font-size: 0.84rem;
 }
 
 .message.success {
-  background: rgba(16, 185, 129, 0.14);
+  background: rgba(22, 199, 132, 0.12);
   color: var(--accent-primary);
 }
 
 .message.error {
-  background: rgba(244, 63, 94, 0.14);
+  background: rgba(239, 68, 68, 0.12);
   color: var(--accent-danger);
 }
 
@@ -410,8 +416,9 @@ input:focus {
 .theme-card {
   padding: 14px;
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
+  color: var(--text-secondary);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -421,33 +428,39 @@ input:focus {
 
 .theme-card.active {
   border-color: var(--accent-primary);
-  background: rgba(16, 185, 129, 0.12);
+  color: var(--accent-primary);
 }
 
-.theme-emoji { font-size: 1.4rem; }
-.theme-card strong { color: var(--text-primary); font-size: 0.92rem; }
-.theme-card span:last-child { color: var(--text-secondary); font-size: 0.78rem; }
+.theme-card strong {
+  color: var(--text-primary);
+  font-size: 0.9rem;
+}
+
+.theme-card span {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
 
 .trackers-manage-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .tracker-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: 10px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
-  flex-wrap: wrap;
+  border-left: 3px solid var(--row-accent);
 }
 
 .tracker-row.archived {
-  opacity: 0.65;
+  opacity: 0.6;
 }
 
 .tracker-row-info {
@@ -456,80 +469,64 @@ input:focus {
   gap: 10px;
 }
 
-.row-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--row-accent);
-}
-
-.row-icon {
-  font-size: 1.35rem;
+.row-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--row-accent) 14%, var(--surface-card));
+  color: var(--row-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .tracker-row-info strong {
   display: block;
-  font-size: 0.95rem;
-}
-
-.row-meta {
-  font-size: 0.76rem;
-  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.2;
 }
 
 .tracker-row-actions {
   display: flex;
-  gap: 6px;
+  gap: 4px;
 }
 
-.row-btn {
-  padding: 5px 10px;
-  border-radius: 6px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  background: var(--surface-solid);
-  color: var(--text-primary);
+.icon-action {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-card);
   border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.row-btn:hover {
-  background: var(--surface-hover);
+.icon-action:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
 }
 
-.row-btn.danger {
+.icon-action.danger:hover {
   color: var(--accent-danger);
-  border-color: rgba(244, 63, 94, 0.25);
-}
-
-.row-btn.danger:hover {
-  background: var(--accent-danger);
-  color: #ffffff;
+  border-color: var(--accent-danger);
 }
 
 .archived-heading {
-  margin-top: 12px;
-  font-size: 0.82rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
+  margin-top: 10px;
 }
 
 .empty-state {
   color: var(--text-muted);
-  font-style: italic;
+  font-size: 0.88rem;
   text-align: center;
   padding: 20px;
 }
 
 .skeleton-loader {
-  height: 160px;
-  background: var(--surface-subtle);
+  height: 140px;
+  background: var(--surface-raised);
   border-radius: var(--radius-sm);
-  animation: pulse 1.4s infinite ease-in-out;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 0.7; }
 }
 </style>

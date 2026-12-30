@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted, watch, computed } from 'vue';
+import { BarChart3 } from 'lucide-vue-next';
 import { Doughnut, Bar } from 'vue-chartjs';
 import {
     Chart as ChartJS,
@@ -12,6 +13,7 @@ import {
     BarElement
 } from 'chart.js';
 import ConsistencyGrid from './ConsistencyGrid.vue';
+import TrackerIcon from './TrackerIcon.vue';
 import { apiFetch } from '../utils/api';
 import { getLocalTodayId } from '../utils/dateHelpers';
 import { getMonthFromCache, saveMonthToCache } from '../utils/statsCache';
@@ -149,12 +151,10 @@ const handleYearChange = (offset) => {
     selectedYear.value += offset;
 };
 
-// Theme-aware chart styling
-const chartTextColor = computed(() => (theme.value === 'light' ? '#334155' : '#e2e8f0'));
-const chartTickColor = computed(() => (theme.value === 'light' ? '#475569' : '#94a3b8'));
-const chartGridColor = computed(() => (theme.value === 'light' ? 'rgba(15,23,42,0.08)' : 'rgba(255,255,255,0.06)'));
+const chartTextColor = computed(() => (theme.value === 'light' ? '#272c36' : '#c9ced8'));
+const chartTickColor = computed(() => (theme.value === 'light' ? '#586070' : '#7c8494'));
+const chartGridColor = computed(() => (theme.value === 'light' ? '#e5e8ee' : '#22262e'));
 
-// Count Mode: Weekly Planned vs Actual Chart
 const plannedVsActualChartData = computed(() => {
     if (!stats.value || !selectedTracker.value || selectedTracker.value.mode !== 'count') return null;
     if (!stats.value.weeklyTrend.length) return null;
@@ -165,20 +165,19 @@ const plannedVsActualChartData = computed(() => {
             {
                 label: `Planned (${selectedTracker.value.unit})`,
                 data: stats.value.weeklyTrend.map(w => w.planned),
-                backgroundColor: theme.value === 'light' ? 'rgba(15, 23, 42, 0.16)' : 'rgba(148, 163, 184, 0.28)',
-                borderRadius: 6
+                backgroundColor: theme.value === 'light' ? '#d4d8e2' : '#2c313c',
+                borderRadius: 3
             },
             {
                 label: `Actual (${selectedTracker.value.unit})`,
                 data: stats.value.weeklyTrend.map(w => w.actual),
-                backgroundColor: selectedTracker.value.color || '#10b981',
-                borderRadius: 6
+                backgroundColor: selectedTracker.value.color || '#16c784',
+                borderRadius: 3
             }
         ]
     };
 });
 
-// Day-of-Week Pattern Chart (average count for count mode, win rate % for binary/activity)
 const dayOfWeekChartData = computed(() => {
     if (!stats.value || !selectedTracker.value) return null;
     const isCount = selectedTracker.value.mode === 'count';
@@ -189,14 +188,13 @@ const dayOfWeekChartData = computed(() => {
             {
                 label: isCount ? `Avg ${selectedTracker.value.unit}` : 'Completion %',
                 data: stats.value.dayOfWeekBreakdown.map(d => (isCount ? d.average : d.winRate)),
-                backgroundColor: selectedTracker.value.color || '#6366f1',
-                borderRadius: 8
+                backgroundColor: selectedTracker.value.color || '#267fe8',
+                borderRadius: 3
             }
         ]
     };
 });
 
-// Activity Distribution Doughnut
 const activityChartData = computed(() => {
     if (!stats.value || !stats.value.activities.length) return null;
     const top = stats.value.activities.slice(0, 5);
@@ -213,13 +211,12 @@ const activityChartData = computed(() => {
         labels,
         datasets: [{
             data,
-            backgroundColor: ['#10b981', '#6366f1', '#f59e0b', '#0ea5e9', '#ec4899', '#64748b'],
+            backgroundColor: ['#16c784', '#267fe8', '#fc4c02', '#f59e0b', '#8b5cf6', '#64748b'],
             borderWidth: 0
         }]
     };
 });
 
-// Weekly Completion % Chart (activity / binary)
 const weeklyCompletionChartData = computed(() => {
     if (!stats.value || !stats.value.weeklyTrend.length) return null;
     return {
@@ -227,8 +224,8 @@ const weeklyCompletionChartData = computed(() => {
         datasets: [{
             label: 'Completion %',
             data: stats.value.weeklyTrend.map(w => w.completionPct),
-            backgroundColor: selectedTracker.value?.color || '#6366f1',
-            borderRadius: 8
+            backgroundColor: selectedTracker.value?.color || '#16c784',
+            borderRadius: 3
         }]
     };
 });
@@ -239,7 +236,12 @@ const baseChartOptions = computed(() => ({
     plugins: {
         legend: {
             position: 'bottom',
-            labels: { color: chartTextColor.value, font: { family: 'Outfit', size: 12 } }
+            labels: {
+                color: chartTextColor.value,
+                boxWidth: 10,
+                boxHeight: 10,
+                font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' }
+            }
         }
     }
 }));
@@ -250,11 +252,11 @@ const countBarOptions = computed(() => ({
         y: {
             beginAtZero: true,
             grid: { color: chartGridColor.value },
-            ticks: { color: chartTickColor.value }
+            ticks: { color: chartTickColor.value, font: { family: 'JetBrains Mono', size: 11 } }
         },
         x: {
             grid: { display: false },
-            ticks: { color: chartTickColor.value }
+            ticks: { color: chartTickColor.value, font: { family: 'JetBrains Mono', size: 11 } }
         }
     }
 }));
@@ -266,11 +268,11 @@ const percentBarOptions = computed(() => ({
             beginAtZero: true,
             max: 100,
             grid: { color: chartGridColor.value },
-            ticks: { color: chartTickColor.value }
+            ticks: { color: chartTickColor.value, font: { family: 'JetBrains Mono', size: 11 } }
         },
         x: {
             grid: { display: false },
-            ticks: { color: chartTickColor.value }
+            ticks: { color: chartTickColor.value, font: { family: 'JetBrains Mono', size: 11 } }
         }
     }
 }));
@@ -280,9 +282,9 @@ const baselineImprovementText = computed(() => {
     const delta = stats.value.summary.baselineDeltaPct;
     const isReduction = selectedTracker.value.direction === 'at_most';
     const isPositiveProgress = isReduction ? delta <= 0 : delta >= 0;
-    const arrow = delta < 0 ? '↓' : (delta > 0 ? '↑' : '→');
+    const sign = delta > 0 ? '+' : '';
     return {
-        text: `${arrow} ${Math.abs(delta)}% vs baseline (${selectedTracker.value.baselineWeekly}/wk)`,
+        text: `${sign}${delta}% vs ${selectedTracker.value.baselineWeekly}/wk`,
         positive: isPositiveProgress
     };
 });
@@ -292,50 +294,52 @@ const baselineImprovementText = computed(() => {
   <div class="stats-view" :style="selectedTracker ? { '--stats-accent': selectedTracker.color } : {}">
     <!-- Tracker Switcher -->
     <div v-if="activeTrackers.length" class="switcher-bar">
-      <div class="tracker-pills">
+      <div class="tracker-tabs">
         <button
           v-for="t in activeTrackers"
           :key="t.id"
-          class="tracker-pill"
+          class="tracker-tab"
           :class="{ active: selectedTracker?.id === t.id }"
-          :style="{ '--pill-accent': t.color }"
+          :style="{ '--tab-accent': t.color }"
           @click="selectedTrackerId = t.id"
         >
-          <span class="pill-dot"></span>
-          <span>{{ t.icon }}</span>
+          <span class="tab-dot"></span>
+          <TrackerIcon :name="t.icon" :size="14" />
           <span>{{ t.name }}</span>
         </button>
       </div>
     </div>
 
-    <div v-if="!isLoading && !selectedTracker" class="empty-panel glass-panel">
-      <div class="empty-emoji">📊</div>
-      <h2>No trackers to analyze yet</h2>
-      <p>Create a tracker on the Today tab and start logging to unlock trends and insights.</p>
+    <div v-if="!isLoading && !selectedTracker" class="empty-panel flat-card">
+      <BarChart3 :size="28" class="muted-icon" />
+      <h2>No trackers to analyze</h2>
+      <p>Create a tracker on the Today tab and log a few days to unlock telemetry.</p>
       <router-link to="/" class="btn-primary link-btn">Go to Today</router-link>
     </div>
 
     <template v-else-if="selectedTracker">
-      <header class="stats-header glass-panel">
+      <header class="stats-header flat-card">
         <div class="header-main">
           <div class="title-wrap">
-            <span class="header-icon">{{ selectedTracker.icon }}</span>
+            <span class="icon-badge">
+              <TrackerIcon :name="selectedTracker.icon" :size="18" />
+            </span>
             <div>
-              <h1>{{ selectedTracker.name }} Insights</h1>
-              <span class="header-sub">Track trends, streaks, and progress over time</span>
+              <h1>{{ selectedTracker.name }} Telemetry</h1>
+              <span class="micro-label">PERFORMANCE & TRENDS</span>
             </div>
           </div>
 
           <div class="range-bar">
             <div class="preset-btns">
-              <button class="preset-btn" @click="applyRangePreset(30)">30D</button>
-              <button class="preset-btn" @click="applyRangePreset(90)">90D</button>
-              <button class="preset-btn" @click="applyRangePreset('ytd')">YTD</button>
+              <button class="preset-btn mono" @click="applyRangePreset(30)">30D</button>
+              <button class="preset-btn mono" @click="applyRangePreset(90)">90D</button>
+              <button class="preset-btn mono" @click="applyRangePreset('ytd')">YTD</button>
             </div>
             <div class="range-controls">
-              <input type="date" v-model="startDate" class="date-input" />
-              <span>to</span>
-              <input type="date" v-model="endDate" class="date-input" />
+              <input type="date" v-model="startDate" class="date-input mono" />
+              <span class="micro-label">TO</span>
+              <input type="date" v-model="endDate" class="date-input mono" />
             </div>
           </div>
         </div>
@@ -343,64 +347,64 @@ const baselineImprovementText = computed(() => {
 
       <div v-if="isLoading" class="loader">
         <div class="spinner"></div>
-        <p>Crunching your progress...</p>
+        <span class="micro-label">CALCULATING METRICS</span>
       </div>
 
       <div v-else-if="stats" class="dashboard-grid">
-        <!-- Summary Cards (Mode-Aware) -->
-        <div class="summary-cards">
-          <div class="stat-card glass-panel">
-            <span class="stat-label">
-              {{ selectedTracker.mode === 'count' ? 'On-Target Rate' : 'Consistency' }}
+        <!-- Unified Telemetry KPI Strip -->
+        <div class="kpi-strip flat-card">
+          <div class="kpi-cell">
+            <span class="micro-label">
+              {{ selectedTracker.mode === 'count' ? 'ON-TARGET RATE' : 'CONSISTENCY' }}
             </span>
-            <span class="stat-value accent-color mono">{{ stats.summary.consistency }}%</span>
+            <span class="kpi-value accent-color mono">{{ stats.summary.consistency }}%</span>
           </div>
 
           <template v-if="selectedTracker.mode === 'count'">
-            <div class="stat-card glass-panel">
-              <span class="stat-label">Weekly Average</span>
-              <span class="stat-value mono">
-                {{ stats.summary.weeklyAverage }} <small>{{ selectedTracker.unit }}/wk</small>
+            <div class="kpi-cell">
+              <span class="micro-label">WEEKLY AVG</span>
+              <span class="kpi-value mono">
+                {{ stats.summary.weeklyAverage }} <small>{{ selectedTracker.unit }}</small>
               </span>
               <span
                 v-if="baselineImprovementText"
-                class="delta-badge"
+                class="delta-tag mono"
                 :class="{ good: baselineImprovementText.positive }"
               >
                 {{ baselineImprovementText.text }}
               </span>
             </div>
 
-            <div class="stat-card glass-panel" v-if="selectedTracker.direction === 'at_most'">
-              <span class="stat-label">Zero / Dry Days</span>
-              <span class="stat-value highlight-green mono">{{ stats.summary.zeroDays }} <small>days</small></span>
+            <div class="kpi-cell" v-if="selectedTracker.direction === 'at_most'">
+              <span class="micro-label">ZERO / DRY DAYS</span>
+              <span class="kpi-value mono">{{ stats.summary.zeroDays }} <small>days</small></span>
             </div>
-            <div class="stat-card glass-panel" v-else>
-              <span class="stat-label">Total Logged</span>
-              <span class="stat-value mono">{{ stats.summary.totalActual }} <small>{{ selectedTracker.unit }}</small></span>
+            <div class="kpi-cell" v-else>
+              <span class="micro-label">TOTAL LOGGED</span>
+              <span class="kpi-value mono">{{ stats.summary.totalActual }} <small>{{ selectedTracker.unit }}</small></span>
             </div>
           </template>
 
           <template v-else>
-            <div class="stat-card glass-panel">
-              <span class="stat-label">Longest Streak</span>
-              <span class="stat-value highlight-blue mono">{{ stats.streaks.longest }} <small>days</small></span>
+            <div class="kpi-cell">
+              <span class="micro-label">LONGEST STREAK</span>
+              <span class="kpi-value mono">{{ stats.streaks.longest }} <small>days</small></span>
             </div>
           </template>
 
-          <div class="stat-card glass-panel">
-            <span class="stat-label">Current Streak</span>
-            <span class="stat-value highlight-pink mono">{{ stats.streaks.current }} <small>days</small></span>
-            <span class="stat-sub">Best: {{ stats.streaks.longest }} days</span>
+          <div class="kpi-cell">
+            <span class="micro-label">CURRENT STREAK</span>
+            <span class="kpi-value mono">{{ stats.streaks.current }} <small>days</small></span>
+            <span class="kpi-sub mono">BEST {{ stats.streaks.longest }}D</span>
           </div>
 
-          <div v-if="selectedTracker.mode === 'activity'" class="stat-card glass-panel">
-            <span class="stat-label">Bonus Extras</span>
-            <span class="stat-value mono">{{ stats.summary.extraActivitiesCount }} <small>items</small></span>
+          <div v-if="selectedTracker.mode === 'activity'" class="kpi-cell">
+            <span class="micro-label">BONUS EXTRAS</span>
+            <span class="kpi-value mono">{{ stats.summary.extraActivitiesCount }}</span>
           </div>
         </div>
 
-        <!-- Yearly Heatmap -->
+        <!-- Yearly Matrix -->
         <ConsistencyGrid
           :days="yearDays"
           :year="selectedYear"
@@ -410,16 +414,16 @@ const baselineImprovementText = computed(() => {
 
         <!-- Charts Row: COUNT MODE -->
         <div v-if="selectedTracker.mode === 'count'" class="charts-row two-col">
-          <div class="chart-container glass-panel">
-            <h3>Weekly Planned vs. Actual ({{ selectedTracker.unit }})</h3>
+          <div class="chart-card flat-card">
+            <span class="micro-label">WEEKLY PLANNED VS ACTUAL ({{ selectedTracker.unit.toUpperCase() }})</span>
             <div class="chart-wrapper">
               <Bar v-if="plannedVsActualChartData" :data="plannedVsActualChartData" :options="countBarOptions" />
-              <p v-else class="empty-state">Log a few days to see your weekly trend.</p>
+              <p v-else class="empty-state">Log a few days to populate weekly trends.</p>
             </div>
           </div>
 
-          <div class="chart-container glass-panel">
-            <h3>Average by Day of Week</h3>
+          <div class="chart-card flat-card">
+            <span class="micro-label">AVERAGE BY DAY OF WEEK</span>
             <div class="chart-wrapper">
               <Bar v-if="dayOfWeekChartData" :data="dayOfWeekChartData" :options="countBarOptions" />
               <p v-else class="empty-state">No day-of-week data yet.</p>
@@ -429,16 +433,16 @@ const baselineImprovementText = computed(() => {
 
         <!-- Charts Row: ACTIVITY MODE -->
         <div v-else-if="selectedTracker.mode === 'activity'" class="charts-row">
-          <div class="chart-container glass-panel">
-            <h3>Activity Distribution</h3>
+          <div class="chart-card flat-card">
+            <span class="micro-label">ACTIVITY DISTRIBUTION</span>
             <div class="chart-wrapper">
               <Doughnut v-if="activityChartData" :data="activityChartData" :options="baseChartOptions" />
               <p v-else class="empty-state">No completed activities in this range.</p>
             </div>
           </div>
 
-          <div class="chart-container glass-panel">
-            <h3>Weekly Completion %</h3>
+          <div class="chart-card flat-card">
+            <span class="micro-label">WEEKLY COMPLETION %</span>
             <div class="chart-wrapper">
               <Bar v-if="weeklyCompletionChartData" :data="weeklyCompletionChartData" :options="percentBarOptions" />
               <p v-else class="empty-state">No progress data available.</p>
@@ -448,16 +452,16 @@ const baselineImprovementText = computed(() => {
 
         <!-- Charts Row: BINARY MODE -->
         <div v-else class="charts-row two-col">
-          <div class="chart-container glass-panel">
-            <h3>Weekly Completion %</h3>
+          <div class="chart-card flat-card">
+            <span class="micro-label">WEEKLY COMPLETION %</span>
             <div class="chart-wrapper">
               <Bar v-if="weeklyCompletionChartData" :data="weeklyCompletionChartData" :options="percentBarOptions" />
               <p v-else class="empty-state">No progress data available.</p>
             </div>
           </div>
 
-          <div class="chart-container glass-panel">
-            <h3>Consistency by Day of Week</h3>
+          <div class="chart-card flat-card">
+            <span class="micro-label">CONSISTENCY BY DAY OF WEEK</span>
             <div class="chart-wrapper">
               <Bar v-if="dayOfWeekChartData" :data="dayOfWeekChartData" :options="percentBarOptions" />
               <p v-else class="empty-state">No pattern data yet.</p>
@@ -466,29 +470,26 @@ const baselineImprovementText = computed(() => {
         </div>
 
         <!-- Range Breakdown Footer -->
-        <div class="details-row glass-panel">
-          <h3>Range Breakdown</h3>
-          <div class="metrics-grid">
-            <div class="metric-item">
-              <span class="m-val mono">{{ stats.summary.onTarget }}</span>
-              <span class="m-label">{{ selectedTracker.mode === 'count' ? 'On Target' : 'Completed' }}</span>
-            </div>
-            <div class="metric-item" v-if="selectedTracker.mode === 'count' && selectedTracker.direction === 'at_most'">
-              <span class="m-val warn mono">{{ stats.summary.overTarget }}</span>
-              <span class="m-label">Over Plan</span>
-            </div>
-            <div class="metric-item" v-else>
-              <span class="m-val skipped mono">{{ stats.summary.skipped }}</span>
-              <span class="m-label">Skipped</span>
-            </div>
-            <div class="metric-item">
-              <span class="m-val mono">{{ stats.summary.offDays }}</span>
-              <span class="m-label">{{ selectedTracker.mode === 'activity' ? 'Rest Days' : 'Off Days' }}</span>
-            </div>
-            <div class="metric-item">
-              <span class="m-val mono">{{ stats.summary.loggedDays }}</span>
-              <span class="m-label">Days Logged</span>
-            </div>
+        <div class="details-strip flat-card">
+          <div class="metric-item">
+            <span class="micro-label">{{ selectedTracker.mode === 'count' ? 'ON TARGET' : 'COMPLETED' }}</span>
+            <span class="m-val mono">{{ stats.summary.onTarget }}</span>
+          </div>
+          <div class="metric-item" v-if="selectedTracker.mode === 'count' && selectedTracker.direction === 'at_most'">
+            <span class="micro-label">OVER PLAN</span>
+            <span class="m-val warn mono">{{ stats.summary.overTarget }}</span>
+          </div>
+          <div class="metric-item" v-else>
+            <span class="micro-label">MISSED</span>
+            <span class="m-val danger mono">{{ stats.summary.skipped }}</span>
+          </div>
+          <div class="metric-item">
+            <span class="micro-label">{{ selectedTracker.mode === 'activity' ? 'REST DAYS' : 'OFF DAYS' }}</span>
+            <span class="m-val mono">{{ stats.summary.offDays }}</span>
+          </div>
+          <div class="metric-item">
+            <span class="micro-label">DAYS LOGGED</span>
+            <span class="m-val mono">{{ stats.summary.loggedDays }}</span>
           </div>
         </div>
       </div>
@@ -500,49 +501,49 @@ const baselineImprovementText = computed(() => {
 .stats-view {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
+  gap: var(--space-4);
 }
 
 .switcher-bar {
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
 }
 
-.tracker-pills {
+.tracker-tabs {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   min-width: fit-content;
 }
 
-.tracker-pill {
+.tracker-tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 14px;
-  border-radius: 99px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
   background: var(--surface-card);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
 }
 
-.tracker-pill.active {
+.tracker-tab.active {
   color: var(--text-primary);
-  border-color: var(--pill-accent);
-  background: color-mix(in srgb, var(--pill-accent) 16%, var(--surface-solid));
+  background: var(--surface-raised);
+  border-color: var(--tab-accent);
 }
 
-.pill-dot {
-  width: 8px;
-  height: 8px;
+.tab-dot {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--pill-accent);
+  background: var(--tab-accent);
 }
 
 .stats-header {
-  padding: 20px 24px;
-  border-top: 3px solid var(--stats-accent, var(--accent-primary));
+  padding: var(--space-5);
+  border-left: 3px solid var(--stats-accent, var(--accent-primary));
 }
 
 .header-main {
@@ -550,7 +551,7 @@ const baselineImprovementText = computed(() => {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: var(--space-4);
 }
 
 .title-wrap {
@@ -559,26 +560,32 @@ const baselineImprovementText = computed(() => {
   gap: 12px;
 }
 
-.header-icon {
-  font-size: 2rem;
+.icon-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--stats-accent) 14%, var(--surface-raised));
+  color: var(--stats-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.header-sub {
-  font-size: 0.85rem;
-  color: var(--text-secondary);
+.title-wrap h1 {
+  font-size: 1.35rem;
 }
 
 .range-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .preset-btns {
   display: flex;
-  gap: 4px;
-  background: var(--surface-subtle);
+  gap: 2px;
+  background: var(--surface-raised);
   padding: 3px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
@@ -587,9 +594,9 @@ const baselineImprovementText = computed(() => {
 .preset-btn {
   background: transparent;
   color: var(--text-secondary);
-  padding: 5px 10px;
-  border-radius: 6px;
-  font-size: 0.78rem;
+  padding: 5px 9px;
+  border-radius: var(--radius-xs);
+  font-size: 0.74rem;
   font-weight: 700;
 }
 
@@ -602,92 +609,81 @@ const baselineImprovementText = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--text-secondary);
 }
 
 .date-input {
   background: var(--surface-input);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  padding: 7px 10px;
+  padding: 6px 9px;
   border-radius: var(--radius-sm);
-  font-family: inherit;
-  font-size: 0.86rem;
+  font-size: 0.8rem;
 }
 
 .dashboard-grid {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
+  gap: var(--space-4);
 }
 
-.summary-cards {
+.kpi-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
 
-.stat-card {
-  padding: 20px;
-  text-align: center;
+.kpi-cell {
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 4px;
+  border-right: 1px solid var(--border-color);
 }
 
-.stat-label {
-  text-transform: uppercase;
-  font-size: 0.74rem;
-  letter-spacing: 0.08em;
-  color: var(--text-secondary);
+.kpi-cell:last-child {
+  border-right: none;
+}
+
+.kpi-value {
+  font-size: 1.9rem;
   font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.15;
 }
 
-.stat-value {
-  font-size: 2.2rem;
-  font-weight: 800;
-}
-
-.stat-value small {
-  font-size: 0.9rem;
+.kpi-value small {
+  font-size: 0.82rem;
   color: var(--text-muted);
   font-weight: 600;
 }
 
-.stat-sub {
-  font-size: 0.78rem;
+.accent-color {
+  color: var(--stats-accent, var(--accent-primary));
+}
+
+.kpi-sub {
+  font-size: 0.72rem;
   color: var(--text-muted);
 }
 
-.delta-badge {
-  font-size: 0.74rem;
+.delta-tag {
+  font-size: 0.72rem;
   font-weight: 700;
-  padding: 2px 9px;
-  border-radius: 99px;
-  background: rgba(245, 158, 11, 0.16);
   color: var(--accent-warning);
 }
 
-.delta-badge.good {
-  background: rgba(16, 185, 129, 0.16);
+.delta-tag.good {
   color: var(--accent-primary);
 }
-
-.accent-color { color: var(--stats-accent, var(--accent-primary)); }
-.highlight-green { color: var(--accent-primary); }
-.highlight-blue { color: var(--accent-secondary); }
-.highlight-pink { color: var(--accent-tertiary); }
 
 .charts-row {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--spacing-md);
+  gap: var(--space-4);
 }
 
 @media (min-width: 960px) {
   .charts-row {
-    grid-template-columns: 380px 1fr;
+    grid-template-columns: 360px 1fr;
   }
 
   .charts-row.two-col {
@@ -695,22 +691,15 @@ const baselineImprovementText = computed(() => {
   }
 }
 
-.chart-container {
-  padding: 20px;
+.chart-card {
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-}
-
-.chart-container h3 {
-  font-size: 0.96rem;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  gap: var(--space-4);
 }
 
 .chart-wrapper {
-  height: 290px;
+  height: 270px;
   position: relative;
 }
 
@@ -720,83 +709,82 @@ const baselineImprovementText = computed(() => {
   align-items: center;
   justify-content: center;
   color: var(--text-muted);
-  font-style: italic;
+  font-size: 0.88rem;
 }
 
-.details-row {
-  padding: 20px;
-}
-
-.details-row h3 {
-  font-size: 0.96rem;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.metrics-grid {
+.details-strip {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  margin-top: 16px;
-  gap: 12px;
 }
 
 .metric-item {
+  padding: var(--space-4) var(--space-5);
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 4px;
+  border-right: 1px solid var(--border-color);
+}
+
+.metric-item:last-child {
+  border-right: none;
 }
 
 .m-val {
-  font-size: 1.6rem;
-  font-weight: 800;
+  font-size: 1.35rem;
+  font-weight: 700;
 }
 
 .m-val.warn { color: var(--accent-warning); }
-.m-val.skipped { color: var(--accent-danger); }
-
-.m-label {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-}
+.m-val.danger { color: var(--accent-danger); }
 
 .empty-panel {
-  padding: 48px 24px;
+  padding: 44px 24px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
-.empty-emoji { font-size: 2.8rem; }
-.link-btn { text-decoration: none; display: inline-block; }
+.muted-icon { color: var(--text-muted); }
+.link-btn { text-decoration: none; }
 
 .loader {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 48px;
-  gap: 14px;
+  padding: 44px;
+  gap: 12px;
 }
 
 .spinner {
-  width: 38px;
-  height: 38px;
-  border: 3px solid var(--border-color);
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--border-strong);
   border-top-color: var(--stats-accent, var(--accent-primary));
   border-radius: 50%;
-  animation: rotate 0.9s infinite linear;
+  animation: rotate 0.75s infinite linear;
 }
 
 @keyframes rotate {
   to { transform: rotate(360deg); }
 }
 
-@media (max-width: 640px) {
-  .metrics-grid {
-    grid-template-columns: repeat(2, 1fr);
+@media (max-width: 720px) {
+  .kpi-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .kpi-cell {
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .details-strip {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .metric-item {
+    border-bottom: 1px solid var(--border-color);
   }
 }
 </style>

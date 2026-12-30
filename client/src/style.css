@@ -1,118 +1,91 @@
+/* ==========================================================================
+   Track Star — Flat Performance Design System
+   Inspired by Whoop, Strava, Hevy & Material Design 3 Flat Tonal Surfaces
+   ========================================================================== */
+
 :root,
 [data-theme="dark"] {
-  /* Core Backgrounds */
-  --bg-primary: #090e1a;
-  --bg-secondary: #151e32;
-  --bg-elevated: #1e293b;
-  --bg-atmosphere:
-    radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.08), transparent 42%),
-    radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.09), transparent 45%),
-    radial-gradient(circle at 50% 90%, rgba(245, 158, 11, 0.05), transparent 50%);
+  /* Surfaces — Flat matte carbon hierarchy (Zero blur, zero gradients) */
+  --bg-primary: #0b0c0e;
+  --bg-secondary: #131519;
+  --surface-card: #14161a;
+  --surface-solid: #14161a;
+  --surface-raised: #1c1f25;
+  --surface-subtle: #1a1d22;
+  --surface-hover: #22262e;
+  --surface-input: #0e1013;
 
-  /* Surfaces */
-  --surface-card: rgba(21, 30, 50, 0.72);
-  --surface-solid: #151e32;
-  --surface-subtle: rgba(255, 255, 255, 0.04);
-  --surface-hover: rgba(51, 65, 85, 0.65);
-  --surface-input: rgba(9, 14, 26, 0.55);
-  --surface-header-bar: rgba(9, 14, 26, 0.85);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-border-strong: rgba(255, 255, 255, 0.14);
+  /* Hairlines */
+  --border-color: #242831;
+  --border-strong: #323846;
 
-  /* Accents */
-  --accent-primary: #10b981;
-  --accent-secondary: #6366f1;
-  --accent-tertiary: #f472b6;
+  /* Brand & Semantic Signal Colors */
+  --accent-primary: #16c784;
+  --accent-secondary: #267fe8;
   --accent-warning: #f59e0b;
-  --accent-danger: #f43f5e;
-  --accent-glow: rgba(99, 102, 241, 0.35);
+  --accent-danger: #ef4444;
+  --accent-strava: #fc4c02;
 
-  /* Text */
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --text-light: #e2e8f0;
+  /* Typography Ink */
+  --text-primary: #f4f5f7;
+  --text-secondary: #9097a5;
+  --text-muted: #5f6674;
 
-  /* Binder rings & tactile details */
-  --ring-bg: #263348;
-  --ring-border: #475569;
+  /* Spacing — Strict 8px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
 
-  /* Spacing */
-  --spacing-xs: 0.25rem;
-  --spacing-sm: 0.5rem;
-  --spacing-md: 1rem;
-  --spacing-lg: 1.5rem;
-  --spacing-xl: 2.5rem;
-  --spacing-xxl: 4rem;
+  /* Radii — Crisp athletic geometry */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
 
-  /* Borders & Radius */
-  --radius-sm: 8px;
-  --radius-md: 16px;
-  --radius-lg: 24px;
-  --border-color: var(--glass-border);
-
-  /* Shadows */
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.15);
-  --shadow-md: 0 6px 18px -4px rgb(0 0 0 / 0.35);
-  --shadow-lg: 0 14px 32px -6px rgb(0 0 0 / 0.45);
-  --shadow-glow: 0 0 24px var(--accent-glow);
-
-  /* Chart helpers */
-  --chart-grid: rgba(255, 255, 255, 0.06);
-  --chart-tick: #94a3b8;
-  --chart-legend: #e2e8f0;
-  --heatmap-empty: rgba(255, 255, 255, 0.04);
+  /* Charts & Heatmap */
+  --chart-grid: #22262e;
+  --chart-tick: #7c8494;
+  --chart-legend: #c9ced8;
+  --heatmap-empty: #1c1f26;
 }
 
 [data-theme="light"] {
-  /* Core Backgrounds - Warm Daylight Porcelain */
-  --bg-primary: #f6f5f0;
-  --bg-secondary: #eceae2;
-  --bg-elevated: #ffffff;
-  --bg-atmosphere:
-    radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.09), transparent 40%),
-    radial-gradient(circle at 88% 12%, rgba(245, 158, 11, 0.09), transparent 42%),
-    radial-gradient(circle at 50% 95%, rgba(99, 102, 241, 0.06), transparent 48%);
-
-  /* Surfaces */
-  --surface-card: rgba(255, 255, 255, 0.88);
+  /* Surfaces — Crisp Strava/Hevy Daylight */
+  --bg-primary: #f4f5f7;
+  --bg-secondary: #ecedf0;
+  --surface-card: #ffffff;
   --surface-solid: #ffffff;
-  --surface-subtle: rgba(15, 23, 42, 0.04);
-  --surface-hover: rgba(15, 23, 42, 0.07);
+  --surface-raised: #f4f5f7;
+  --surface-subtle: #f2f3f6;
+  --surface-hover: #e7e9ee;
   --surface-input: #ffffff;
-  --surface-header-bar: rgba(246, 245, 240, 0.88);
-  --glass-border: rgba(15, 23, 42, 0.09);
-  --glass-border-strong: rgba(15, 23, 42, 0.16);
 
-  /* Accents */
-  --accent-primary: #059669;
-  --accent-secondary: #4f46e5;
-  --accent-tertiary: #db2777;
+  /* Hairlines */
+  --border-color: #e2e5ec;
+  --border-strong: #cdd2dd;
+
+  /* Brand & Semantic Signal Colors */
+  --accent-primary: #0f9d66;
+  --accent-secondary: #1e6fd9;
   --accent-warning: #d97706;
-  --accent-danger: #e11d48;
-  --accent-glow: rgba(79, 70, 229, 0.18);
+  --accent-danger: #dc2626;
+  --accent-strava: #fc4c02;
 
-  /* Text */
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-light: #334155;
+  /* Typography Ink */
+  --text-primary: #111318;
+  --text-secondary: #586070;
+  --text-muted: #848d9e;
 
-  /* Binder rings & tactile details */
-  --ring-bg: #cbd5e1;
-  --ring-border: #94a3b8;
-
-  /* Shadows */
-  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.06);
-  --shadow-md: 0 4px 14px -2px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.04);
-  --shadow-lg: 0 12px 28px -4px rgb(15 23 42 / 0.12);
-  --shadow-glow: 0 8px 24px -4px var(--accent-glow);
-
-  /* Chart helpers */
-  --chart-grid: rgba(15, 23, 42, 0.07);
-  --chart-tick: #475569;
-  --chart-legend: #1e293b;
-  --heatmap-empty: rgba(15, 23, 42, 0.06);
+  /* Charts & Heatmap */
+  --chart-grid: #e5e8ee;
+  --chart-tick: #586070;
+  --chart-legend: #272c36;
+  --heatmap-empty: #e8eaef;
 }
 
 * {
@@ -122,21 +95,21 @@
 }
 
 body {
-  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--bg-primary);
-  background-image: var(--bg-atmosphere);
-  background-attachment: fixed;
   color: var(--text-primary);
-  line-height: 1.5;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
-  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 #app {
-  max-width: 1280px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: var(--spacing-md);
+  padding: 0 var(--space-5);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
 h1,
@@ -145,14 +118,14 @@ h3,
 h4 {
   font-weight: 700;
   color: var(--text-primary);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 button {
   cursor: pointer;
   border: none;
   font-family: inherit;
-  transition: all 0.2s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .mono {
@@ -160,49 +133,96 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-/* Utilities */
-.glass-panel {
-  background: var(--surface-card);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
+.micro-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--text-muted);
 }
 
+/* Flat Card Primitive (replaces glass-panel everywhere) */
+.flat-card,
+.glass-panel {
+  background: var(--surface-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+/* Flat Buttons */
 .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background: var(--accent-primary);
-  color: #ffffff;
-  padding: 10px 18px;
+  color: #090b0d;
+  padding: 9px 16px;
   border-radius: var(--radius-sm);
-  font-weight: 600;
-  font-size: 0.95rem;
+  font-weight: 700;
+  font-size: 0.88rem;
+  letter-spacing: -0.01em;
+}
+
+[data-theme="light"] .btn-primary {
+  color: #ffffff;
 }
 
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
+  filter: brightness(1.07);
+}
+
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .btn-secondary {
-  background: var(--surface-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--surface-raised);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  padding: 9px 16px;
+  padding: 8px 14px;
   border-radius: var(--radius-sm);
   font-weight: 600;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
 }
 
 .btn-secondary:hover:not(:disabled) {
   background: var(--surface-hover);
-  border-color: var(--glass-border-strong);
+  border-color: var(--border-strong);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 0.84rem;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 /* Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -210,10 +230,12 @@ button {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
+  background: var(--border-strong);
+  border-radius: 3px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+@media (max-width: 640px) {
+  #app {
+    padding: 0 var(--space-3);
+  }
 }
