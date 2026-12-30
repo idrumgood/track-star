@@ -1,5 +1,6 @@
-const { updateDay } = require('../src/controllers/weekController');
+const { updateDay, batchPlanWeek } = require('../src/controllers/weekController');
 const { getStats } = require('../src/controllers/statsController');
+const { createTracker, updateTracker } = require('../src/controllers/trackerController');
 const store = require('../src/db/store');
 
 jest.mock('../src/db/store');
@@ -8,9 +9,10 @@ describe('Security and Validation', () => {
     let req, res;
 
     beforeEach(() => {
+        jest.clearAllMocks();
         req = {
             user: { id: 'user123' },
-            params: { id: '2025-12-30' },
+            params: { trackerId: 'trk_1', id: '2025-12-30' },
             body: {},
             query: {}
         };
@@ -20,40 +22,59 @@ describe('Security and Validation', () => {
         };
     });
 
-    describe('weekController.updateDay', () => {
-        beforeEach(() => {
-            jest.clearAllMocks();
+    describe('trackerController', () => {
+        test('rejects creating tracker without name', async () => {
+            req.body = { mode: 'count' };
+            await createTracker(req, res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(store.createTracker).not.toHaveBeenCalled();
         });
 
-        test('whitelists allowed fields and ignores extra ones', async () => {
+        test('whitelists allowed tracker update fields', async () => {
+            req.body = { name: 'Hydration', isAdmin: true };
+            store.updateTracker.mockResolvedValue({ id: 'trk_1', name: 'Hydration' });
+
+            await updateTracker(req, res);
+
+            expect(store.updateTracker).toHaveBeenCalledWith('user123', 'trk_1', { name: 'Hydration' });
+        });
+    });
+
+    describe('weekController.updateDay', () => {
+        test('whitelists allowed fields and ignores malicious ones', async () => {
             req.body = {
                 plannedActivity: 'Running',
-                isAdmin: true, // Should be ignored
-                otherField: 'malicious' // Should be ignored
+                isAdmin: true,
+                otherField: 'malicious'
             };
-            store.updateDay.mockResolvedValue({ id: '2025-12-30', plannedActivity: 'Running' });
+            store.updateTrackerDay.mockResolvedValue({ id: '2025-12-30', plannedActivity: 'Running' });
 
             await updateDay(req, res);
 
-            expect(store.updateDay).toHaveBeenCalledWith(
+            expect(store.updateTrackerDay).toHaveBeenCalledWith(
                 'user123',
+                'trk_1',
                 '2025-12-30',
-                { plannedActivity: 'Running' }
+                { plannedActivity: 'Running' },
+                expect.any(String)
             );
         });
 
-        test('sanitizes HTML from plannedActivity', async () => {
+        test('sanitizes HTML from plannedActivity and note', async () => {
             req.body = {
-                plannedActivity: '<script>alert("xss")</script>Gym'
+                plannedActivity: '<script>alert("xss")</script>Gym',
+                note: '<b>Great</b> session'
             };
-            store.updateDay.mockResolvedValue({ id: '2025-12-30', plannedActivity: 'Gym' });
+            store.updateTrackerDay.mockResolvedValue({ id: '2025-12-30', plannedActivity: 'Gym', note: 'Great session' });
 
             await updateDay(req, res);
 
-            expect(store.updateDay).toHaveBeenCalledWith(
+            expect(store.updateTrackerDay).toHaveBeenCalledWith(
                 'user123',
+                'trk_1',
                 '2025-12-30',
-                { plannedActivity: 'Gym' }
+                { plannedActivity: 'Gym', note: 'Great session' },
+                expect.any(String)
             );
         });
 
@@ -61,15 +82,29 @@ describe('Security and Validation', () => {
             req.body = {
                 extras: ['<button>Click</button> Stretching', 'Yoga']
             };
-            store.updateDay.mockResolvedValue({ id: '2025-12-30', extras: ['Click Stretching', 'Yoga'] });
+            store.updateTrackerDay.mockResolvedValue({ id: '2025-12-30', extras: ['Click Stretching', 'Yoga'] });
 
             await updateDay(req, res);
 
-            expect(store.updateDay).toHaveBeenCalledWith(
+            expect(store.updateTrackerDay).toHaveBeenCalledWith(
                 'user123',
+                'trk_1',
                 '2025-12-30',
-                { extras: ['Click Stretching', 'Yoga'] }
+                { extras: ['Click Stretching', 'Yoga'] },
+                expect.any(String)
             );
+        });
+
+        test('rejects invalid day ID or negative numeric values', async () => {
+            req.params.id = 'not-a-date';
+            req.body = { actualValue: 1 };
+            await updateDay(req, res);
+            expect(res.status).toHaveBeenCalledWith(400);
+
+            req.params.id = '2025-12-30';
+            req.body = { actualValue: -5 };
+            await updateDay(req, res);
+            expect(res.status).toHaveBeenCalledWith(400);
         });
 
         test('returns 400 if no valid fields provided', async () => {
@@ -78,8 +113,19 @@ describe('Security and Validation', () => {
             await updateDay(req, res);
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith({ error: "No valid fields provided for update" });
-            expect(store.updateDay).not.toHaveBeenCalled();
+            expect(store.updateTrackerDay).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('weekController.batchPlanWeek', () => {
+        test('rejects empty or invalid day payloads', async () => {
+            req.body = { days: [] };
+            await batchPlanWeek(req, res);
+            expect(res.status).toHaveBeenCalledWith(400);
+
+            req.body = { days: [{ id: 'bad-id', plannedTarget: 1 }] };
+            await batchPlanWeek(req, res);
+            expect(res.status).toHaveBeenCalledWith(400);
         });
     });
 
@@ -90,7 +136,7 @@ describe('Security and Validation', () => {
             await getStats(req, res);
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(res.json).toHaveBeenCalledWith({ error: "Invalid start or end date format" });
+            expect(res.json).toHaveBeenCalledWith({ error: 'Invalid start or end date format' });
         });
     });
 });

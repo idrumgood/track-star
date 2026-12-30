@@ -1,24 +1,32 @@
 const express = require('express');
 const router = express.Router();
+const trackerController = require('../controllers/trackerController');
 const weekController = require('../controllers/weekController');
-const configController = require('../controllers/configController');
 const statsController = require('../controllers/statsController');
-const activityController = require('../controllers/activityController');
 const userController = require('../controllers/userController');
 const auth = require('../middleware/auth');
 
-// Unauthenticated config route
-router.get('/config', configController.getConfig);
-
-// Apply auth to all subsequent routes
+// Apply Firebase auth to all API routes
 router.use(auth);
 
-router.get('/week', weekController.getWeek);
-router.post('/day/:id', weekController.updateDay);
-router.get('/stats', statsController.getStats);
-router.get('/activities', activityController.getActivities);
-router.delete('/activities/:id', activityController.deleteActivity);
+// Today Check-In Hub
+router.get('/today', trackerController.getTodayOverview);
 
+// Trackers CRUD
+router.get('/trackers', trackerController.listTrackers);
+router.post('/trackers', trackerController.createTracker);
+router.patch('/trackers/:trackerId', trackerController.updateTracker);
+router.delete('/trackers/:trackerId', trackerController.deleteTracker);
+
+// Tracker Weekly Planning & Daily Logging
+router.get('/trackers/:trackerId/week', weekController.getWeek);
+router.post('/trackers/:trackerId/week/plan', weekController.batchPlanWeek);
+router.post('/trackers/:trackerId/day/:id', weekController.updateDay);
+
+// Tracker Stats
+router.get('/trackers/:trackerId/stats', statsController.getStats);
+
+// User Profile & Preferences
 router.get('/user/profile', userController.getProfile);
 router.patch('/user/profile', userController.updateProfile);
 

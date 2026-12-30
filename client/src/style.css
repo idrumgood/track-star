@@ -1,60 +1,118 @@
-/* Google Fonts */
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap');
-
-:root {
-  /* Colors - Premium Galaxy Theme */
-  --bg-primary: #0b1120;
-  /* Deepest Slate/Blue */
-  --bg-secondary: #1e293b;
-  /* Slate 800 */
+:root,
+[data-theme="dark"] {
+  /* Core Backgrounds */
+  --bg-primary: #090e1a;
+  --bg-secondary: #151e32;
+  --bg-elevated: #1e293b;
+  --bg-atmosphere:
+    radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.08), transparent 42%),
+    radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.09), transparent 45%),
+    radial-gradient(circle at 50% 90%, rgba(245, 158, 11, 0.05), transparent 50%);
 
   /* Surfaces */
-  --surface-card: rgba(30, 41, 59, 0.6);
-  --surface-hover: rgba(51, 65, 85, 0.7);
+  --surface-card: rgba(21, 30, 50, 0.72);
+  --surface-solid: #151e32;
+  --surface-subtle: rgba(255, 255, 255, 0.04);
+  --surface-hover: rgba(51, 65, 85, 0.65);
+  --surface-input: rgba(9, 14, 26, 0.55);
+  --surface-header-bar: rgba(9, 14, 26, 0.85);
   --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-border-strong: rgba(255, 255, 255, 0.14);
 
   /* Accents */
   --accent-primary: #10b981;
-  /* Emerald 500 */
   --accent-secondary: #6366f1;
-  /* Indigo 500 - More vibrant than Blue */
   --accent-tertiary: #f472b6;
-  /* Pink 400 - For highlights */
+  --accent-warning: #f59e0b;
   --accent-danger: #f43f5e;
-  /* Rose 500 */
-
-  --accent-glow: rgba(99, 102, 241, 0.4);
-  /* Indigo glow */
+  --accent-glow: rgba(99, 102, 241, 0.35);
 
   /* Text */
   --text-primary: #f8fafc;
-  /* Slate 50 */
   --text-secondary: #94a3b8;
-  /* Slate 400 */
   --text-muted: #64748b;
-  /* Slate 500 */
   --text-light: #e2e8f0;
+
+  /* Binder rings & tactile details */
+  --ring-bg: #263348;
+  --ring-border: #475569;
 
   /* Spacing */
   --spacing-xs: 0.25rem;
   --spacing-sm: 0.5rem;
   --spacing-md: 1rem;
   --spacing-lg: 1.5rem;
-  --spacing-xl: 3rem;
-  --spacing-xxl: 5rem;
+  --spacing-xl: 2.5rem;
+  --spacing-xxl: 4rem;
 
   /* Borders & Radius */
   --radius-sm: 8px;
   --radius-md: 16px;
-  /* Rounder cards */
   --radius-lg: 24px;
   --border-color: var(--glass-border);
 
   /* Shadows */
-  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.2), 0 2px 4px -2px rgb(0 0 0 / 0.2);
-  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.3), 0 4px 6px -2px rgb(0 0 0 / 0.3);
-  --shadow-glow: 0 0 20px var(--accent-glow);
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.15);
+  --shadow-md: 0 6px 18px -4px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 14px 32px -6px rgb(0 0 0 / 0.45);
+  --shadow-glow: 0 0 24px var(--accent-glow);
+
+  /* Chart helpers */
+  --chart-grid: rgba(255, 255, 255, 0.06);
+  --chart-tick: #94a3b8;
+  --chart-legend: #e2e8f0;
+  --heatmap-empty: rgba(255, 255, 255, 0.04);
+}
+
+[data-theme="light"] {
+  /* Core Backgrounds - Warm Daylight Porcelain */
+  --bg-primary: #f6f5f0;
+  --bg-secondary: #eceae2;
+  --bg-elevated: #ffffff;
+  --bg-atmosphere:
+    radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.09), transparent 40%),
+    radial-gradient(circle at 88% 12%, rgba(245, 158, 11, 0.09), transparent 42%),
+    radial-gradient(circle at 50% 95%, rgba(99, 102, 241, 0.06), transparent 48%);
+
+  /* Surfaces */
+  --surface-card: rgba(255, 255, 255, 0.88);
+  --surface-solid: #ffffff;
+  --surface-subtle: rgba(15, 23, 42, 0.04);
+  --surface-hover: rgba(15, 23, 42, 0.07);
+  --surface-input: #ffffff;
+  --surface-header-bar: rgba(246, 245, 240, 0.88);
+  --glass-border: rgba(15, 23, 42, 0.09);
+  --glass-border-strong: rgba(15, 23, 42, 0.16);
+
+  /* Accents */
+  --accent-primary: #059669;
+  --accent-secondary: #4f46e5;
+  --accent-tertiary: #db2777;
+  --accent-warning: #d97706;
+  --accent-danger: #e11d48;
+  --accent-glow: rgba(79, 70, 229, 0.18);
+
+  /* Text */
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-light: #334155;
+
+  /* Binder rings & tactile details */
+  --ring-bg: #cbd5e1;
+  --ring-border: #94a3b8;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.06);
+  --shadow-md: 0 4px 14px -2px rgb(15 23 42 / 0.08), 0 2px 6px -2px rgb(15 23 42 / 0.04);
+  --shadow-lg: 0 12px 28px -4px rgb(15 23 42 / 0.12);
+  --shadow-glow: 0 8px 24px -4px var(--accent-glow);
+
+  /* Chart helpers */
+  --chart-grid: rgba(15, 23, 42, 0.07);
+  --chart-tick: #475569;
+  --chart-legend: #1e293b;
+  --heatmap-empty: rgba(15, 23, 42, 0.06);
 }
 
 * {
@@ -64,12 +122,15 @@
 }
 
 body {
-  font-family: 'Outfit', sans-serif;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--bg-primary);
+  background-image: var(--bg-atmosphere);
+  background-attachment: fixed;
   color: var(--text-primary);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 #app {
@@ -80,9 +141,11 @@ body {
 
 h1,
 h2,
-h3 {
+h3,
+h4 {
   font-weight: 700;
   color: var(--text-primary);
+  letter-spacing: -0.02em;
 }
 
 button {
@@ -90,6 +153,11 @@ button {
   border: none;
   font-family: inherit;
   transition: all 0.2s ease;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Utilities */
@@ -100,6 +168,35 @@ button {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
+}
+
+.btn-primary {
+  background: var(--accent-primary);
+  color: #ffffff;
+  padding: 10px 18px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  padding: 9px 16px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--glass-border-strong);
 }
 
 /* Scrollbar */

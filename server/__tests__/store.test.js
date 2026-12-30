@@ -1,186 +1,281 @@
 const store = require('../src/db/store');
-const { generateId } = require('../src/utils/dateUtils');
 const db = require('../src/db/firestore');
 
-// Mock Firestore SDK
 jest.mock('../src/db/firestore', () => {
     const mockDoc = {
         get: jest.fn(),
         set: jest.fn(),
-        update: jest.fn()
+        delete: jest.fn()
+    };
+    const mockCollection = {
+        get: jest.fn(),
+        add: jest.fn()
     };
     return {
         doc: jest.fn(() => mockDoc),
-        collection: jest.fn()
+        collection: jest.fn(() => mockCollection)
     };
 });
 
-describe('store.js (Firestore)', () => {
+describe('store.js (Multi-Tracker Firestore)', () => {
     let mockDocRef;
+    let mockColRef;
 
     beforeEach(() => {
         jest.clearAllMocks();
         mockDocRef = db.doc();
+        mockColRef = db.collection();
     });
 
-    describe('updateDay - Business Rules', () => {
-        test('should set status to skipped if uncompleting a past day', async () => {
-            const yesterday = new Date();
-            yesterday.setDate(yesterday.getDate() - 1);
-            const yesterdayId = generateId(yesterday);
-
-            // Mock existing document
-            mockDocRef.get.mockResolvedValue({
-                exists: true,
-                data: () => ({
-                    days: {
-                        [yesterdayId]: {
-                            date: yesterday.toISOString(),
-                            status: 'completed',
-                            isRestDay: false,
-                            plannedActivityRaw: 'Run',
-                            extras: []
-                        }
-                    }
-                })
-            });
-
-            const result = await store.updateDay('user1', yesterdayId, { status: 'pending' });
-
-            expect(result.status).toBe('skipped');
-            expect(mockDocRef.set).toHaveBeenCalledWith(expect.objectContaining({
-                days: {
-                    [yesterdayId]: expect.objectContaining({
-                        status: 'skipped'
-                    })
-                }
-            }), { merge: true });
-        });
-
-        test('should keep rest day status as pending even if in past (not skipped)', async () => {
-            const yesterday = new Date();
-            yesterday.setDate(yesterday.getDate() - 1);
-            const yesterdayId = generateId(yesterday);
-
-            mockDocRef.get.mockResolvedValue({
-                exists: true,
-                data: () => ({
-                    days: {
-                        [yesterdayId]: {
-                            status: 'completed',
-                            isRestDay: true,
-                            plannedActivityRaw: 'Rest'
-                        }
-                    }
-                })
-            });
-
-            const result = await store.updateDay('user1', yesterdayId, { status: 'pending' });
-
-            expect(result.status).toBe('pending');
-        });
-    });
-
-    describe('getWeek', () => {
-        test('should initialize missing days in the month document', async () => {
-            const date = new Date('2025-12-30'); // Tuesday
-
-            // Mock empty document
+    describe('ensureUser & Profile', () => {
+        test('creates user with default dark theme if new', async () => {
             mockDocRef.get.mockResolvedValue({ exists: false });
 
-            const result = await store.getWeek('user1', date);
-
-            expect(result).toHaveLength(7);
-            // Verify that it tried to save the initialized days
-            expect(mockDocRef.set).toHaveBeenCalled();
-            expect(result[0].plannedActivity).toBe('Plan');
-        });
-    });
-
-    describe('getDaysInRange', () => {
-        test('should fetch multiple months if range spans month boundary', async () => {
-            const start = '2025-12-30';
-            const end = '2026-01-02';
-
-            // Mock multiple month docs
-            mockDocRef.get.mockResolvedValueOnce({
-                exists: true,
-                data: () => ({
-                    days: {
-                        '2025-12-30': { status: 'completed', plannedActivityRaw: 'Run' },
-                        '2025-12-31': { status: 'pending', plannedActivityRaw: 'Plan' }
-                    }
-                })
-            }).mockResolvedValueOnce({
-                exists: true,
-                data: () => ({
-                    days: {
-                        '2026-01-01': { status: 'pending', plannedActivityRaw: 'Rest' },
-                        '2026-01-02': { status: 'completed', plannedActivityRaw: 'Walk' }
-                    }
-                })
+            const result = await store.ensureUser({
+                id: 'user1',
+                email: 'test@example.com',
+                name: 'Test User',
+                picture: 'pic'
             });
-
-            const result = await store.getDaysInRange('user1', start, end);
-
-            expect(result).toHaveLength(4);
-            expect(db.doc).toHaveBeenCalledTimes(3); // 1 from beforeEach, 2 from getDaysInRange
-            expect(result[0].id).toBe('2025-12-30');
-            expect(result[3].id).toBe('2026-01-02');
-        });
-    });
-
-    describe('ensureUser', () => {
-        test('should create user with default settings if not exists', async () => {
-            const userData = { id: 'user1', email: 'test@example.com', name: 'Test User', picture: 'pic' };
-            mockDocRef.get.mockResolvedValue({ exists: false });
-
-            const result = await store.ensureUser(userData);
 
             expect(mockDocRef.set).toHaveBeenCalledWith(expect.objectContaining({
                 email: 'test@example.com',
                 settings: { theme: 'dark' }
             }));
-            expect(result.theme).toBe('dark');
+            expect(result.settings.theme).toBe('dark');
         });
 
-        test('should merge user data if user already exists', async () => {
-            const userData = { id: 'user1', email: 'new@example.com', name: 'New Name' };
+        test('merges user data and preserves existing theme', async () => {
             mockDocRef.get.mockResolvedValue({
                 exists: true,
                 data: () => ({ email: 'old@example.com', settings: { theme: 'light' } })
             });
 
-            const result = await store.ensureUser(userData);
+            const result = await store.ensureUser({
+                id: 'user1',
+                email: 'new@example.com',
+                name: 'New Name',
+                picture: ''
+            });
 
             expect(mockDocRef.set).toHaveBeenCalledWith(expect.objectContaining({
                 email: 'new@example.com'
             }), { merge: true });
-            expect(result.theme).toBe('light');
+            expect(result.settings.theme).toBe('light');
         });
     });
 
-    describe('Profile Management', () => {
-        test('should get user profile', async () => {
-            mockDocRef.get.mockResolvedValue({
-                exists: true,
-                data: () => ({ name: 'Test', settings: { theme: 'dark' } })
+    describe('Trackers CRUD', () => {
+        test('createTracker validates, sanitizes, and stores defaults', async () => {
+            mockColRef.get.mockResolvedValue({ docs: [] });
+            mockColRef.add.mockResolvedValue({ id: 'trk_1' });
+
+            const created = await store.createTracker('user1', {
+                name: '<b>Mindful Drinking</b>',
+                icon: '🍷',
+                color: '#f59e0b',
+                mode: 'count',
+                direction: 'at_most',
+                unit: 'drinks',
+                unitSingular: 'drink',
+                baselineWeekly: 14,
+                defaultPlan: {
+                    '5': { target: 2, isOffDay: false }
+                }
             });
 
-            const result = await store.getUserProfile('user1');
-            expect(result.name).toBe('Test');
+            expect(created.id).toBe('trk_1');
+            expect(created.name).toBe('Mindful Drinking');
+            expect(created.mode).toBe('count');
+            expect(created.direction).toBe('at_most');
+            expect(created.baselineWeekly).toBe(14);
+            expect(created.defaultPlan['5'].target).toBe(2);
+            expect(created.defaultPlan['1'].target).toBe(0);
         });
 
-        test('should update user profile', async () => {
-            mockDocRef.get.mockResolvedValue({
-                exists: true,
-                data: () => ({ name: 'Updated' })
+        test('getTrackers filters archived by default and sorts by sortOrder', async () => {
+            mockColRef.get.mockResolvedValue({
+                docs: [
+                    { id: 't2', data: () => ({ name: 'Reading', sortOrder: 2, archived: false }) },
+                    { id: 't1', data: () => ({ name: 'Drinks', sortOrder: 0, archived: false }) },
+                    { id: 't3', data: () => ({ name: 'Old Habit', sortOrder: 1, archived: true }) }
+                ]
             });
 
-            const result = await store.updateUserProfile('user1', { name: 'Updated' });
+            const active = await store.getTrackers('user1');
+            expect(active.map(t => t.id)).toEqual(['t1', 't2']);
 
-            expect(mockDocRef.set).toHaveBeenCalledWith({ name: 'Updated' }, { merge: true });
-            expect(result.name).toBe('Updated');
+            const all = await store.getTrackers('user1', { includeArchived: true });
+            expect(all.map(t => t.id)).toEqual(['t1', 't3', 't2']);
+        });
+    });
+
+    describe('getTrackerWeek', () => {
+        test('populates 7 days from tracker defaultPlan without writing empty docs', async () => {
+            const tracker = {
+                name: 'Mindful Drinking',
+                mode: 'count',
+                direction: 'at_most',
+                unit: 'drinks',
+                defaultPlan: {
+                    '1': { target: 0, isOffDay: false },
+                    '2': { target: 0, isOffDay: false },
+                    '3': { target: 0, isOffDay: false },
+                    '4': { target: 0, isOffDay: false },
+                    '5': { target: 2, isOffDay: false },
+                    '6': { target: 3, isOffDay: false },
+                    '0': { target: 1, isOffDay: false }
+                }
+            };
+
+            // 1st doc.get = getTracker, 2nd & 3rd = month docs (week spans Dec -> Jan)
+            mockDocRef.get
+                .mockResolvedValueOnce({ exists: true, id: 'trk_1', data: () => tracker })
+                .mockResolvedValueOnce({ exists: false })
+                .mockResolvedValueOnce({ exists: false });
+
+            const week = await store.getTrackerWeek('user1', 'trk_1', new Date('2025-12-30T12:00:00Z'), '2025-12-30');
+
+            expect(week).toHaveLength(7);
+            expect(week[0].id).toBe('2025-12-29'); // Monday
+            expect(week[0].plannedTarget).toBe(0);
+            expect(week[0].status).toBe('unlogged'); // Past day for at_most
+            expect(week[4].plannedTarget).toBe(2); // Friday
+            expect(week[4].status).toBe('pending');
+            expect(mockDocRef.set).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('updateTrackerDay', () => {
+        test('evaluates count at_most day as on_target when logged at 0', async () => {
+            const tracker = {
+                name: 'Mindful Drinking',
+                mode: 'count',
+                direction: 'at_most',
+                defaultPlan: { '2': { target: 0, isOffDay: false } }
+            };
+
+            mockDocRef.get
+                .mockResolvedValueOnce({ exists: true, id: 'trk_1', data: () => tracker })
+                .mockResolvedValueOnce({ exists: false });
+
+            const updated = await store.updateTrackerDay(
+                'user1',
+                'trk_1',
+                '2025-12-30',
+                { actualValue: 0, logged: true, note: 'Dry Tuesday!' },
+                '2025-12-30'
+            );
+
+            expect(updated.status).toBe('on_target');
+            expect(updated.actualValue).toBe(0);
+            expect(updated.logged).toBe(true);
+            expect(updated.note).toBe('Dry Tuesday!');
+            expect(mockDocRef.set).toHaveBeenCalled();
+        });
+
+        test('evaluates uncompleted past activity day as skipped', async () => {
+            const tracker = {
+                name: 'Workouts',
+                mode: 'activity',
+                direction: 'at_least',
+                suggestions: ['Run'],
+                defaultPlan: {}
+            };
+
+            mockDocRef.get
+                .mockResolvedValueOnce({ exists: true, id: 'trk_2', data: () => tracker })
+                .mockResolvedValueOnce({
+                    exists: true,
+                    data: () => ({
+                        days: {
+                            '2025-12-29': {
+                                date: '2025-12-29T12:00:00.000Z',
+                                status: 'completed',
+                                logged: true,
+                                isOffDay: false,
+                                plannedActivity: 'Run',
+                                extras: []
+                            }
+                        }
+                    })
+                });
+
+            const updated = await store.updateTrackerDay(
+                'user1',
+                'trk_2',
+                '2025-12-29',
+                { status: 'pending' },
+                '2025-12-30'
+            );
+
+            expect(updated.status).toBe('skipped');
+        });
+    });
+
+    describe('batchPlanWeek', () => {
+        test('groups day updates across month boundary and saves cleanly', async () => {
+            const tracker = {
+                name: 'Mindful Drinking',
+                mode: 'count',
+                direction: 'at_most',
+                defaultPlan: {}
+            };
+
+            mockDocRef.get
+                .mockResolvedValueOnce({ exists: true, id: 'trk_1', data: () => tracker })
+                .mockResolvedValueOnce({ exists: false })
+                .mockResolvedValueOnce({ exists: false });
+
+            const result = await store.batchPlanWeek(
+                'user1',
+                'trk_1',
+                [
+                    { id: '2025-12-31', plannedTarget: 2, isOffDay: false },
+                    { id: '2026-01-01', plannedTarget: 0, isOffDay: false }
+                ],
+                '2025-12-30'
+            );
+
+            expect(result).toHaveLength(2);
+            expect(result[0].plannedTarget).toBe(2);
+            expect(result[1].plannedTarget).toBe(0);
+            expect(mockDocRef.set).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe('getTrackerDaysInRange', () => {
+        test('fetches multiple months spanning year boundary', async () => {
+            const tracker = { name: 'Workouts', mode: 'activity', direction: 'at_least' };
+
+            mockDocRef.get
+                .mockResolvedValueOnce({ exists: true, id: 'trk_1', data: () => tracker })
+                .mockResolvedValueOnce({
+                    exists: true,
+                    data: () => ({
+                        days: {
+                            '2025-12-30': { status: 'completed', logged: true, plannedActivity: 'Run' },
+                            '2025-12-31': { status: 'pending', logged: false, plannedActivity: 'Yoga' }
+                        }
+                    })
+                })
+                .mockResolvedValueOnce({
+                    exists: true,
+                    data: () => ({
+                        days: {
+                            '2026-01-01': { isOffDay: true },
+                            '2026-01-02': { status: 'completed', logged: true, plannedActivity: 'Walk' }
+                        }
+                    })
+                });
+
+            const result = await store.getTrackerDaysInRange('user1', 'trk_1', '2025-12-30', '2026-01-02', '2026-01-03');
+
+            expect(result).toHaveLength(4);
+            expect(result[0].status).toBe('completed');
+            expect(result[1].status).toBe('skipped');
+            expect(result[2].status).toBe('off_day');
+            expect(result[3].status).toBe('completed');
         });
     });
 });

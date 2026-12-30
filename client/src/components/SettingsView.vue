@@ -1,55 +1,71 @@
 <script setup>
 import { ref, onMounted } from 'vue';
+import { apiFetch } from '../utils/api';
+import { getModeLabel } from '../utils/trackerTemplates';
+import { useTheme } from '../composables/useTheme';
+import { useTrackers } from '../composables/useTrackers';
+import { useToast } from '../composables/useToast';
+import TrackerFormModal from './TrackerFormModal.vue';
 
 const props = defineProps({
-    user: {
-        type: Object,
-        required: true
-    }
+    user: { type: Object, required: true }
 });
+
+const emit = defineEmits(['profile-updated']);
+
+const { theme, setTheme } = useTheme();
+const {
+    activeTrackers,
+    archivedTrackers,
+    isLoadingTrackers,
+    loadTrackers,
+    createTracker,
+    updateTracker,
+    deleteTracker
+} = useTrackers();
+const { showBlip } = useToast();
 
 const profile = ref({
     name: '',
     picture: '',
     email: '',
-    settings: {
-        theme: 'dark'
-    }
+    settings: { theme: theme.value }
 });
 
-const activities = ref([]);
 const isLoadingProfile = ref(true);
-const isLoadingActivities = ref(true);
 const isSaving = ref(false);
 const message = ref({ text: '', type: '' });
 
+const isModalOpen = ref(false);
+const editingTracker = ref(null);
+
 const fetchProfile = async () => {
     try {
-        const res = await fetch('/api/user/profile', {
-            headers: { 'Authorization': `Bearer ${props.user.idToken}` }
-        });
+        const res = await apiFetch('/api/user/profile');
         if (res.ok) {
-            profile.value = await res.json();
+            const data = await res.json();
+            profile.value = {
+                ...data,
+                settings: data.settings || { theme: theme.value }
+            };
         }
     } catch (e) {
-        console.error("Failed to fetch profile", e);
+        console.error('Failed to fetch profile:', e);
     } finally {
         isLoadingProfile.value = false;
     }
 };
 
-const fetchActivities = async () => {
+const selectTheme = async (nextTheme) => {
+    setTheme(nextTheme);
+    profile.value.settings = { ...(profile.value.settings || {}), theme: nextTheme };
     try {
-        const res = await fetch('/api/activities', {
-            headers: { 'Authorization': `Bearer ${props.user.idToken}` }
+        await apiFetch('/api/user/profile', {
+            method: 'PATCH',
+            body: JSON.stringify({ settings: { theme: nextTheme } })
         });
-        if (res.ok) {
-            activities.value = await res.json();
-        }
     } catch (e) {
-        console.error("Failed to fetch activities", e);
-    } finally {
-        isLoadingActivities.value = false;
+        console.error('Failed to persist theme:', e);
     }
 };
 
@@ -57,288 +73,463 @@ const saveProfile = async () => {
     isSaving.value = true;
     message.value = { text: '', type: '' };
     try {
-        const res = await fetch('/api/user/profile', {
+        const res = await apiFetch('/api/user/profile', {
             method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${props.user.idToken}`
-            },
             body: JSON.stringify({
                 name: profile.value.name,
                 picture: profile.value.picture,
-                settings: profile.value.settings
+                settings: { theme: theme.value }
             })
         });
 
         if (res.ok) {
-            message.value = { text: 'Profile saved successfully!', type: 'success' };
-            // Update local user object for header display if needed
-            const savedUser = JSON.parse(localStorage.getItem('track_star_user'));
-            if (savedUser) {
-                savedUser.name = profile.value.name;
-                savedUser.picture = profile.value.picture;
-                localStorage.setItem('track_star_user', JSON.stringify(savedUser));
-                // Note: The App.vue user object won't update immediately unless we emit an event or use a store
-            }
+            const updated = await res.json();
+            message.value = { text: 'Profile saved!', type: 'success' };
+            emit('profile-updated', updated);
         } else {
             message.value = { text: 'Failed to save profile.', type: 'error' };
         }
     } catch (e) {
-        console.error("Error saving profile", e);
+        console.error('Error saving profile:', e);
         message.value = { text: 'An error occurred.', type: 'error' };
     } finally {
         isSaving.value = false;
     }
 };
 
-const deleteActivity = async (activityId) => {
-    if (!confirm("Are you sure you want to delete this activity type? This won't affect past logs but it will disappear from your quick-pick list.")) return;
+const openNewTracker = () => {
+    editingTracker.value = null;
+    isModalOpen.value = true;
+};
 
+const openEditTracker = (tracker) => {
+    editingTracker.value = tracker;
+    isModalOpen.value = true;
+};
+
+const handleSaveTracker = async (payload) => {
     try {
-        const res = await fetch(`/api/activities/${activityId}`, {
-            method: 'DELETE',
-            headers: { 'Authorization': `Bearer ${props.user.idToken}` }
-        });
-
-        if (res.ok) {
-            activities.value = activities.value.filter(a => a.id !== activityId);
+        if (editingTracker.value) {
+            await updateTracker(editingTracker.value.id, payload);
+            showBlip({ icon: '✅', title: 'Tracker updated', message: `${payload.name} saved.`, tone: 'win' }, { color: payload.color });
         } else {
-            alert("Failed to delete activity.");
+            await createTracker(payload);
+            showBlip({ icon: payload.icon, title: 'Tracker created', message: `${payload.name} is ready!`, tone: 'win' }, { color: payload.color });
         }
+        isModalOpen.value = false;
     } catch (e) {
-        console.error("Error deleting activity", e);
+        console.error('Failed to save tracker:', e);
+    }
+};
+
+const toggleArchive = async (tracker) => {
+    try {
+        await updateTracker(tracker.id, { archived: !tracker.archived });
+    } catch (e) {
+        console.error('Failed to archive/restore tracker:', e);
+    }
+};
+
+const handleDeleteTracker = async (tracker) => {
+    if (!confirm(`Delete "${tracker.name}" and all of its logged history? This cannot be undone.`)) return;
+    try {
+        await deleteTracker(tracker.id, props.user.id);
+    } catch (e) {
+        console.error('Failed to delete tracker:', e);
     }
 };
 
 onMounted(() => {
     fetchProfile();
-    fetchActivities();
+    loadTrackers({ includeArchived: true, force: true });
 });
 </script>
 
 <template>
-    <div class="settings-view">
-        <header class="glass-panel">
-            <h1>Settings</h1>
-            <p>Manage your profile and preferences.</p>
-        </header>
+  <div class="settings-view">
+    <header class="glass-panel">
+      <h1>Settings</h1>
+      <p>Manage your profile, theme, and trackers.</p>
+    </header>
 
-        <div class="settings-grid">
-            <!-- Profile Section -->
-            <section class="settings-section glass-panel">
-                <h2>Profile</h2>
-                <div v-if="isLoadingProfile" class="skeleton-loader"></div>
-                <div v-else class="form-group">
-                    <label for="displayName">Display Name</label>
-                    <input id="displayName" v-model="profile.name" type="text" placeholder="Your name" />
+    <div class="settings-grid">
+      <!-- Profile & Theme Column -->
+      <div class="left-col">
+        <section class="settings-section glass-panel">
+          <h2>Profile</h2>
+          <div v-if="isLoadingProfile" class="skeleton-loader"></div>
+          <div v-else class="form-group">
+            <label for="displayName">Display Name</label>
+            <input id="displayName" v-model="profile.name" type="text" placeholder="Your name" />
 
-                    <label for="avatarUrl">Avatar URL</label>
-                    <input id="avatarUrl" v-model="profile.picture" type="text" placeholder="https://..." />
+            <label for="avatarUrl">Avatar URL</label>
+            <input id="avatarUrl" v-model="profile.picture" type="text" placeholder="https://..." />
 
-                    <div v-if="profile.picture" class="avatar-preview">
-                        <img :src="profile.picture" alt="Avatar preview" />
-                    </div>
+            <div v-if="profile.picture" class="avatar-preview">
+              <img :src="profile.picture" alt="Avatar preview" />
+            </div>
 
-                    <button class="save-btn" :disabled="isSaving" @click="saveProfile">
-                        {{ isSaving ? 'Saving...' : 'Save Changes' }}
-                    </button>
+            <button class="btn-primary save-btn" :disabled="isSaving" @click="saveProfile">
+              {{ isSaving ? 'Saving...' : 'Save Changes' }}
+            </button>
 
-                    <div v-if="message.text" :class="['message', message.type]">
-                        {{ message.text }}
-                    </div>
-                </div>
-            </section>
+            <div v-if="message.text" :class="['message', message.type]">
+              {{ message.text }}
+            </div>
+          </div>
+        </section>
 
-            <!-- Activities Section -->
-            <section class="settings-section glass-panel">
-                <h2>Custom Activities</h2>
-                <p class="subtitle">These activities were added when you typed them in your plan.</p>
-                <div v-if="isLoadingActivities" class="skeleton-loader"></div>
-                <div v-else class="activity-list">
-                    <div v-if="activities.filter(a => a.userId).length === 0" class="empty-state">
-                        No custom activities yet.
-                    </div>
-                    <div v-for="activity in activities.filter(a => a.userId)" :key="activity.id" class="activity-item">
-                        <span>{{ activity.name }}</span>
-                        <button class="delete-btn" @click="deleteActivity(activity.id)">Remove</button>
-                    </div>
-                </div>
-            </section>
+        <section class="settings-section glass-panel">
+          <h2>Appearance</h2>
+          <p class="subtitle">Choose how Track Star looks on your device.</p>
+          <div class="theme-grid">
+            <button
+              class="theme-card"
+              :class="{ active: theme === 'dark' }"
+              @click="selectTheme('dark')"
+            >
+              <span class="theme-emoji">🌙</span>
+              <strong>Dark Mode</strong>
+              <span>Deep slate & crisp accents</span>
+            </button>
+            <button
+              class="theme-card"
+              :class="{ active: theme === 'light' }"
+              @click="selectTheme('light')"
+            >
+              <span class="theme-emoji">☀️</span>
+              <strong>Light Mode</strong>
+              <span>Warm daylight porcelain</span>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Manage Trackers Column -->
+      <section class="settings-section glass-panel">
+        <div class="section-header-row">
+          <div>
+            <h2>Your Trackers</h2>
+            <p class="subtitle">Edit schedules, archive pauses, or add new habits.</p>
+          </div>
+          <button class="btn-primary" @click="openNewTracker">+ New</button>
         </div>
+
+        <div v-if="isLoadingTrackers" class="skeleton-loader"></div>
+
+        <div v-else class="trackers-manage-list">
+          <div v-if="activeTrackers.length === 0" class="empty-state">
+            No active trackers yet. Click "+ New" to create one.
+          </div>
+
+          <div
+            v-for="t in activeTrackers"
+            :key="t.id"
+            class="tracker-row"
+            :style="{ '--row-accent': t.color }"
+          >
+            <div class="tracker-row-info">
+              <span class="row-dot"></span>
+              <span class="row-icon">{{ t.icon }}</span>
+              <div>
+                <strong>{{ t.name }}</strong>
+                <span class="row-meta">{{ getModeLabel(t) }}</span>
+              </div>
+            </div>
+
+            <div class="tracker-row-actions">
+              <button class="row-btn" @click="openEditTracker(t)">Edit</button>
+              <button class="row-btn" @click="toggleArchive(t)">Archive</button>
+              <button class="row-btn danger" @click="handleDeleteTracker(t)">Delete</button>
+            </div>
+          </div>
+
+          <!-- Archived Trackers -->
+          <template v-if="archivedTrackers.length > 0">
+            <h3 class="archived-heading">Archived</h3>
+            <div
+              v-for="t in archivedTrackers"
+              :key="t.id"
+              class="tracker-row archived"
+              :style="{ '--row-accent': t.color }"
+            >
+              <div class="tracker-row-info">
+                <span class="row-dot"></span>
+                <span class="row-icon">{{ t.icon }}</span>
+                <div>
+                  <strong>{{ t.name }}</strong>
+                  <span class="row-meta">{{ getModeLabel(t) }}</span>
+                </div>
+              </div>
+
+              <div class="tracker-row-actions">
+                <button class="row-btn" @click="toggleArchive(t)">Restore</button>
+                <button class="row-btn danger" @click="handleDeleteTracker(t)">Delete</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </section>
     </div>
+
+    <TrackerFormModal
+      :isOpen="isModalOpen"
+      :tracker="editingTracker"
+      @close="isModalOpen = false"
+      @save="handleSaveTracker"
+    />
+  </div>
 </template>
 
 <style scoped>
 .settings-view {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
 }
 
 header {
-    padding: var(--spacing-lg);
+  padding: 20px 24px;
 }
 
 header h1 {
-    margin: 0;
-    font-size: 2rem;
+  font-size: 1.8rem;
 }
 
 header p {
-    color: var(--text-secondary);
-    margin: 4px 0 0 0;
+  color: var(--text-secondary);
+  margin-top: 2px;
 }
 
 .settings-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
-    gap: var(--spacing-lg);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: var(--spacing-md);
+  align-items: start;
+}
+
+.left-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
 }
 
 .settings-section {
-    padding: var(--spacing-xl);
+  padding: 22px 24px;
 }
 
 .settings-section h2 {
-    margin: 0 0 var(--spacing-md) 0;
-    font-size: 1.5rem;
-    color: var(--accent-primary);
+  font-size: 1.3rem;
+  color: var(--accent-primary);
+  margin-bottom: 6px;
+}
+
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .subtitle {
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-    margin-bottom: var(--spacing-md);
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  margin-bottom: 14px;
 }
 
 .form-group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 label {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 input {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--border-color);
-    padding: 10px 12px;
-    border-radius: var(--radius-sm);
-    color: var(--text-primary);
-    font-size: 1rem;
-    transition: border-color 0.2s;
+  background: var(--surface-input);
+  border: 1px solid var(--border-color);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  font-family: inherit;
 }
 
 input:focus {
-    border-color: var(--accent-primary);
-    outline: none;
+  border-color: var(--accent-primary);
+  outline: none;
 }
 
 .avatar-preview {
-    margin-top: 8px;
-    width: 64px;
-    height: 64px;
-    border-radius: 50%;
-    overflow: hidden;
-    border: 2px solid var(--accent-primary);
+  margin-top: 4px;
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid var(--accent-primary);
 }
 
 .avatar-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .save-btn {
-    background: var(--accent-primary);
-    color: white;
-    padding: 12px;
-    border-radius: var(--radius-md);
-    font-weight: 700;
-    margin-top: var(--spacing-md);
-    transition: filter 0.2s;
-}
-
-.save-btn:hover:not(:disabled) {
-    filter: brightness(1.1);
-}
-
-.save-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
+  margin-top: 8px;
 }
 
 .message {
-    padding: 10px;
-    border-radius: var(--radius-sm);
-    font-size: 0.9rem;
-    margin-top: var(--spacing-md);
-    text-align: center;
+  padding: 9px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+  text-align: center;
 }
 
 .message.success {
-    background: rgba(16, 185, 129, 0.1);
-    color: var(--accent-primary);
+  background: rgba(16, 185, 129, 0.14);
+  color: var(--accent-primary);
 }
 
 .message.error {
-    background: rgba(239, 68, 68, 0.1);
-    color: #ef4444;
+  background: rgba(244, 63, 94, 0.14);
+  color: var(--accent-danger);
 }
 
-.activity-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--spacing-xs);
+.theme-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
-.activity-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 12px;
-    background: rgba(255, 255, 255, 0.03);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-color);
+.theme-card {
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  text-align: left;
 }
 
-.delete-btn {
-    background: rgba(239, 68, 68, 0.1);
-    color: #ef4444;
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 0.8rem;
-    font-weight: 600;
-    border: 1px solid rgba(239, 68, 68, 0.2);
-    transition: all 0.2s;
+.theme-card.active {
+  border-color: var(--accent-primary);
+  background: rgba(16, 185, 129, 0.12);
 }
 
-.delete-btn:hover {
-    background: #ef4444;
-    color: white;
+.theme-emoji { font-size: 1.4rem; }
+.theme-card strong { color: var(--text-primary); font-size: 0.92rem; }
+.theme-card span:last-child { color: var(--text-secondary); font-size: 0.78rem; }
+
+.trackers-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tracker-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.tracker-row.archived {
+  opacity: 0.65;
+}
+
+.tracker-row-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.row-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--row-accent);
+}
+
+.row-icon {
+  font-size: 1.35rem;
+}
+
+.tracker-row-info strong {
+  display: block;
+  font-size: 0.95rem;
+}
+
+.row-meta {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.tracker-row-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.row-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--surface-solid);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.row-btn:hover {
+  background: var(--surface-hover);
+}
+
+.row-btn.danger {
+  color: var(--accent-danger);
+  border-color: rgba(244, 63, 94, 0.25);
+}
+
+.row-btn.danger:hover {
+  background: var(--accent-danger);
+  color: #ffffff;
+}
+
+.archived-heading {
+  margin-top: 12px;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
 }
 
 .empty-state {
-    color: var(--text-muted);
-    font-style: italic;
-    text-align: center;
-    padding: var(--spacing-md);
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
+  padding: 20px;
 }
 
 .skeleton-loader {
-    height: 200px;
-    background: rgba(255, 255, 255, 0.02);
-    border-radius: var(--radius-sm);
-    animation: pulse 1.5s infinite ease-in-out;
+  height: 160px;
+  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+  animation: pulse 1.4s infinite ease-in-out;
 }
 
 @keyframes pulse {
-    0% { opacity: 0.3; }
-    50% { opacity: 0.6; }
-    100% { opacity: 0.3; }
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.7; }
 }
 </style>
