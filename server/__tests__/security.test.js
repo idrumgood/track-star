@@ -1,6 +1,6 @@
 const { updateDay, batchPlanWeek } = require('../src/controllers/weekController');
 const { getStats } = require('../src/controllers/statsController');
-const { createTracker, updateTracker } = require('../src/controllers/trackerController');
+const { createTracker, updateTracker, getTodayOverview } = require('../src/controllers/trackerController');
 const store = require('../src/db/store');
 
 jest.mock('../src/db/store');
@@ -37,6 +37,23 @@ describe('Security and Validation', () => {
             await updateTracker(req, res);
 
             expect(store.updateTracker).toHaveBeenCalledWith('user123', 'trk_1', { name: 'Hydration' });
+        });
+
+        test('getTodayOverview rejects invalid date param and clamps future date to today', async () => {
+            req.query = { today: '2025-12-30', date: 'bad-date' };
+            await getTodayOverview(req, res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(store.getTodayOverview).not.toHaveBeenCalled();
+
+            res.status.mockClear();
+            req.query = { today: '2025-12-30', date: '2026-01-05' };
+            store.getTodayOverview.mockResolvedValue({ todayId: '2025-12-30', dateId: '2025-12-30', items: [] });
+            await getTodayOverview(req, res);
+            expect(store.getTodayOverview).toHaveBeenCalledWith('user123', '2025-12-30', '2025-12-30');
+
+            req.query = { today: '2025-12-30', date: '2025-12-29' };
+            await getTodayOverview(req, res);
+            expect(store.getTodayOverview).toHaveBeenCalledWith('user123', '2025-12-30', '2025-12-29');
         });
     });
 

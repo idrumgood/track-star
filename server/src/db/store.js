@@ -440,19 +440,36 @@ const getTrackerDaysInRange = async (userId, trackerId, startDate, endDate, toda
     return allDays;
 };
 
-const getTodayOverview = async (userId, todayId = generateId(new Date())) => {
+const getTodayOverview = async (userId, todayId = generateId(new Date()), targetDateId = todayId) => {
     const trackers = await getTrackers(userId, { includeArchived: false });
+    const activeDateId = (targetDateId && targetDateId <= todayId) ? targetDateId : todayId;
+
     const todayDate = parseDateId(todayId);
-    const monday = getMonday(todayDate);
+    const activeDate = parseDateId(activeDateId);
+    const monday = getMonday(activeDate);
     const sunday = new Date(monday);
     sunday.setUTCDate(monday.getUTCDate() + 6);
 
-    const items = await Promise.all(trackers.map(async (tracker) => {
-        const startMonth = getTrackerMonthDocPath(userId, tracker.id, monday);
-        const endMonth = getTrackerMonthDocPath(userId, tracker.id, sunday);
-        const monthsData = await fetchMonthsMap([...new Set([startMonth, endMonth])]);
+    // Recent catch-up window: up to 3 days strictly before todayId (most recent first)
+    const recentDates = [];
+    for (let offset = 1; offset <= 3; offset++) {
+        const d = new Date(todayDate);
+        d.setUTCDate(todayDate.getUTCDate() - offset);
+        recentDates.push({ dateObj: d, id: generateId(d) });
+    }
 
-        let todayDay = null;
+    const items = await Promise.all(trackers.map(async (tracker) => {
+        const monthPathSet = new Set([
+            getTrackerMonthDocPath(userId, tracker.id, monday),
+            getTrackerMonthDocPath(userId, tracker.id, sunday)
+        ]);
+        recentDates.forEach(({ dateObj }) => {
+            monthPathSet.add(getTrackerMonthDocPath(userId, tracker.id, dateObj));
+        });
+
+        const monthsData = await fetchMonthsMap([...monthPathSet]);
+
+        let activeDay = null;
         let plannedTotal = 0;
         let actualTotal = 0;
         let loggedDays = 0;
@@ -469,8 +486,8 @@ const getTodayOverview = async (userId, todayId = generateId(new Date())) => {
             const raw = stored || createDefaultDay(tracker, id, d);
             const mapped = mapDayResponse(tracker, id, raw, todayId);
 
-            if (id === todayId) {
-                todayDay = mapped;
+            if (id === activeDateId) {
+                activeDay = mapped;
             }
 
             if (!mapped.isOffDay) {
@@ -492,9 +509,31 @@ const getTodayOverview = async (userId, todayId = generateId(new Date())) => {
             }
         }
 
+        // Collect recent unlogged past days (skip days prior to tracker creation)
+        const createdMs = tracker.createdAt ? Date.parse(tracker.createdAt) : NaN;
+        const unloggedRecent = [];
+        for (const { dateObj, id } of recentDates) {
+            if (Number.isFinite(createdMs)) {
+                const endOfCatchUpDayMs = Date.parse(`${id}T23:59:59.999Z`);
+                if (createdMs > endOfCatchUpDayMs) {
+                    continue;
+                }
+            }
+            const mPath = getTrackerMonthDocPath(userId, tracker.id, dateObj);
+            const stored = monthsData[mPath][id];
+            const raw = stored || createDefaultDay(tracker, id, dateObj);
+            const mapped = mapDayResponse(tracker, id, raw, todayId);
+
+            if (!mapped.isOffDay && !mapped.logged && (mapped.status === 'unlogged' || mapped.status === 'skipped')) {
+                unloggedRecent.push(mapped);
+            }
+        }
+
         return {
             tracker,
-            today: todayDay,
+            today: activeDay,
+            day: activeDay,
+            unloggedRecent,
             weekSummary: {
                 plannedTotal: Math.round(plannedTotal * 100) / 100,
                 actualTotal: Math.round(actualTotal * 100) / 100,
@@ -506,8 +545,12 @@ const getTodayOverview = async (userId, todayId = generateId(new Date())) => {
         };
     }));
 
+    const catchUpCount = items.reduce((sum, item) => sum + item.unloggedRecent.length, 0);
+
     return {
         todayId,
+        dateId: activeDateId,
+        catchUpCount,
         items
     };
 };

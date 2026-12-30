@@ -278,4 +278,84 @@ describe('store.js (Multi-Tracker Firestore)', () => {
             expect(result[3].status).toBe('completed');
         });
     });
+
+    describe('getTodayOverview', () => {
+        test('supports targetDateId (yesterday) and returns recent unlogged catch-up days respecting createdAt', async () => {
+            const trackerOld = {
+                name: 'Mindful Drinking',
+                mode: 'count',
+                direction: 'at_most',
+                unit: 'drinks',
+                archived: false,
+                sortOrder: 0,
+                createdAt: '2025-12-01T10:00:00.000Z',
+                defaultPlan: {
+                    '0': { target: 1, isOffDay: false },
+                    '1': { target: 0, isOffDay: false },
+                    '2': { target: 0, isOffDay: false },
+                    '3': { target: 0, isOffDay: false },
+                    '4': { target: 1, isOffDay: false },
+                    '5': { target: 2, isOffDay: false },
+                    '6': { target: 2, isOffDay: false }
+                }
+            };
+            const trackerBrandNew = {
+                name: 'Meditation',
+                mode: 'binary',
+                direction: 'at_least',
+                archived: false,
+                sortOrder: 1,
+                createdAt: '2025-12-30T15:00:00.000Z',
+                defaultPlan: {}
+            };
+
+            mockColRef.get.mockResolvedValueOnce({
+                docs: [
+                    { id: 'trk_1', data: () => trackerOld },
+                    { id: 'trk_2', data: () => trackerBrandNew }
+                ]
+            });
+
+            // Mock month docs for both trackers (Dec 2025 & Jan 2026 since week of Dec 30 spans month boundary)
+            db.doc.mockImplementation((path) => ({
+                get: jest.fn().mockImplementation(async () => {
+                    if (path === 'users/user1/trackers/trk_1/months/2025-12') {
+                        return {
+                            exists: true,
+                            data: () => ({
+                                days: {
+                                    // 2025-12-28 was logged; 2025-12-29 & 2025-12-27 are unlogged
+                                    '2025-12-28': {
+                                        date: '2025-12-28T12:00:00.000Z',
+                                        actualValue: 0,
+                                        logged: true,
+                                        plannedTarget: 1,
+                                        isOffDay: false
+                                    }
+                                }
+                            })
+                        };
+                    }
+                    return { exists: false };
+                })
+            }));
+
+            const overview = await store.getTodayOverview('user1', '2025-12-30', '2025-12-29');
+
+            expect(overview.todayId).toBe('2025-12-30');
+            expect(overview.dateId).toBe('2025-12-29');
+            expect(overview.items).toHaveLength(2);
+
+            const drinkingItem = overview.items[0];
+            expect(drinkingItem.today.id).toBe('2025-12-29');
+            expect(drinkingItem.day.id).toBe('2025-12-29');
+            // 2025-12-29 and 2025-12-27 are unlogged; 2025-12-28 was logged
+            expect(drinkingItem.unloggedRecent.map(d => d.id)).toEqual(['2025-12-29', '2025-12-27']);
+
+            // Brand new tracker created on 2025-12-30 should NOT flag prior days in catch-up
+            const meditationItem = overview.items[1];
+            expect(meditationItem.unloggedRecent).toEqual([]);
+            expect(overview.catchUpCount).toBe(2);
+        });
+    });
 });
