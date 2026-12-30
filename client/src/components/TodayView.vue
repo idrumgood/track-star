@@ -1,6 +1,14 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import {
+    AlertCircle,
+    ArrowRight,
+    Check,
+    Minus,
+    Moon,
+    Plus
+} from 'lucide-vue-next';
 import { apiFetch } from '../utils/api';
 import { getLocalTodayId, formatDisplayDate } from '../utils/dateHelpers';
 import { TRACKER_TEMPLATES, formatUnit, getModeLabel } from '../utils/trackerTemplates';
@@ -9,6 +17,7 @@ import { invalidateMonthCache } from '../utils/statsCache';
 import { useTrackers } from '../composables/useTrackers';
 import { useToast } from '../composables/useToast';
 import TrackerFormModal from './TrackerFormModal.vue';
+import TrackerIcon from './TrackerIcon.vue';
 
 const props = defineProps({
     user: { type: Object, required: true }
@@ -35,7 +44,7 @@ const greeting = computed(() => {
     return `Good evening${suffix}`;
 });
 
-const displayDate = computed(() => formatDisplayDate(todayId.value));
+const displayDate = computed(() => formatDisplayDate(todayId.value).toUpperCase());
 
 const checkedInCount = computed(() => {
     return overviewItems.value.filter(({ today }) => {
@@ -90,8 +99,8 @@ const handleCreateTracker = async (payload) => {
         showBlip(
             {
                 icon: created.icon,
-                title: `${created.name} created!`,
-                message: 'Your weekly plan is ready. Check in today or customize your week.',
+                title: `${created.name} created`,
+                message: 'Your weekly plan is ready. Check in today or adjust targets.',
                 tone: 'win'
             },
             { color: created.color }
@@ -117,10 +126,8 @@ const persistTodayUpdate = async (item, body) => {
         const updatedDay = await res.json();
         invalidateMonthCache(props.user.id, tracker.id, updatedDay.id);
 
-        // Update local item cleanly
         item.today = updatedDay;
 
-        // Recompute weekSummary delta cleanly
         if (tracker.mode === 'count') {
             const oldVal = prevToday.logged && prevToday.actualValue !== null ? Number(prevToday.actualValue) : 0;
             const newVal = updatedDay.logged && updatedDay.actualValue !== null ? Number(updatedDay.actualValue) : 0;
@@ -168,63 +175,49 @@ const openTrackerWeek = (trackerId) => {
 const getCountProgressPct = (tracker, day) => {
     const target = Number(day.plannedTarget || 0);
     const actual = Number(day.actualValue || 0);
-    if (target === 0) {
-        if (!day.logged) return 0;
-        return actual === 0 ? 100 : 100;
-    }
+    if (target === 0) return day.logged ? 100 : 0;
     return Math.min(100, Math.round((actual / target) * 100));
 };
 </script>
 
 <template>
   <div class="today-view">
-    <!-- Top Banner -->
-    <section class="today-hero glass-panel">
-      <div class="hero-left">
-        <span class="date-kicker mono">{{ displayDate }}</span>
+    <!-- Top Summary Strip -->
+    <section class="today-header flat-card">
+      <div class="header-left">
+        <span class="micro-label mono">{{ displayDate }}</span>
         <h1>{{ greeting }}</h1>
-        <p v-if="overviewItems.length" class="hero-sub">
-          <span class="mono strong">{{ checkedInCount }} / {{ overviewItems.length }}</span>
-          trackers checked in today
-        </p>
-        <p v-else-if="!isLoading" class="hero-sub">
-          Ready to build a new rhythm? Pick a template below or create your own tracker.
-        </p>
       </div>
 
-      <div class="hero-right">
-        <div v-if="overviewItems.length" class="ring-wrap" :title="`${dailyPercent}% checked in today`">
-          <svg viewBox="0 0 36 36" class="progress-ring">
-            <path
-              class="ring-bg"
-              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-            />
-            <path
-              class="ring-fill"
-              :stroke-dasharray="`${dailyPercent}, 100`"
-              d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-            />
-          </svg>
-          <span class="ring-text mono">{{ dailyPercent }}%</span>
+      <div class="header-right">
+        <div v-if="overviewItems.length" class="daily-progress">
+          <div class="progress-meta">
+            <span class="micro-label">DAILY CHECK-IN</span>
+            <span class="mono progress-val">{{ checkedInCount }}/{{ overviewItems.length }} · {{ dailyPercent }}%</span>
+          </div>
+          <div class="flat-bar">
+            <div class="flat-bar-fill" :style="{ width: dailyPercent + '%' }"></div>
+          </div>
         </div>
 
-        <button class="btn-primary new-tracker-btn" @click="openNewTracker(null)">
-          + New Tracker
+        <button class="btn-primary" @click="openNewTracker(null)">
+          <Plus :size="15" />
+          <span>New Tracker</span>
         </button>
       </div>
     </section>
 
     <!-- Error State -->
-    <div v-if="error" class="state-panel glass-panel">
-      <div class="state-icon">⚠️</div>
+    <div v-if="error" class="state-panel flat-card">
+      <AlertCircle :size="24" class="err-icon" />
       <h3>Couldn't load today's check-in</h3>
       <p>{{ error }}</p>
-      <button class="btn-primary" @click="fetchToday">Try Again</button>
+      <button class="btn-primary" @click="fetchToday">Retry</button>
     </div>
 
     <!-- Loading Skeletons -->
     <div v-else-if="isLoading" class="cards-grid">
-      <div v-for="n in 3" :key="n" class="today-card glass-panel skeleton-card">
+      <div v-for="n in 3" :key="n" class="today-card flat-card skeleton-card">
         <div class="skel-line short"></div>
         <div class="skel-line tall"></div>
         <div class="skel-line"></div>
@@ -233,28 +226,31 @@ const getCountProgressPct = (tracker, day) => {
 
     <!-- Empty Onboarding State -->
     <section v-else-if="overviewItems.length === 0" class="onboarding-section">
-      <div class="onboarding-header">
-        <h2>What would you like to track?</h2>
-        <p>Start with one of these proven setups — you can customize every number, unit, and day.</p>
+      <div class="onboarding-head">
+        <span class="micro-label">GET STARTED</span>
+        <h2>Choose a tracker template</h2>
+        <p>Every target, unit, and weekday schedule can be customized.</p>
       </div>
 
       <div class="templates-grid">
         <button
           v-for="tpl in TRACKER_TEMPLATES"
           :key="tpl.id"
-          class="onboarding-card glass-panel"
+          class="template-card flat-card"
           :style="{ '--tpl-accent': tpl.color }"
           @click="openNewTracker(tpl)"
         >
-          <div class="tpl-head">
-            <span class="tpl-emoji">{{ tpl.icon }}</span>
-            <span class="tpl-mode-tag">
-              {{ tpl.mode === 'count' ? (tpl.direction === 'at_most' ? 'Reduce / Limit' : 'Daily Target') : (tpl.mode === 'activity' ? 'Weekly Plan' : 'Daily Habit') }}
+          <div class="tpl-top">
+            <span class="icon-badge">
+              <TrackerIcon :name="tpl.icon" :size="18" />
             </span>
+            <span class="micro-label">{{ getModeLabel(tpl) }}</span>
           </div>
           <h3>{{ tpl.name }}</h3>
           <p>{{ tpl.tagline }}</p>
-          <span class="tpl-cta">Start Tracking →</span>
+          <span class="tpl-link">
+            Configure <ArrowRight :size="14" />
+          </span>
         </button>
       </div>
     </section>
@@ -264,122 +260,132 @@ const getCountProgressPct = (tracker, day) => {
       <article
         v-for="item in overviewItems"
         :key="item.tracker.id"
-        class="today-card glass-panel"
-        :class="[`status-${item.today.status}`]"
+        class="today-card flat-card"
         :style="{ '--tracker-accent': item.tracker.color }"
       >
-        <div class="card-accent-bar"></div>
-
         <div class="card-top">
-          <div class="tracker-identity" @click="openTrackerWeek(item.tracker.id)">
-            <span class="tracker-emoji">{{ item.tracker.icon }}</span>
-            <div>
+          <button class="tracker-identity" @click="openTrackerWeek(item.tracker.id)">
+            <span class="icon-badge">
+              <TrackerIcon :name="item.tracker.icon" :size="18" />
+            </span>
+            <div class="identity-text">
               <h3>{{ item.tracker.name }}</h3>
-              <span class="tracker-meta">{{ getModeLabel(item.tracker) }}</span>
+              <span class="micro-label">{{ getModeLabel(item.tracker) }}</span>
             </div>
-          </div>
+          </button>
 
-          <button class="week-link-btn" @click="openTrackerWeek(item.tracker.id)">
-            Week →
+          <button class="week-btn" @click="openTrackerWeek(item.tracker.id)">
+            <span>Week</span>
+            <ArrowRight :size="13" />
           </button>
         </div>
 
-        <!-- COUNT MODE BODY -->
+        <!-- COUNT MODE -->
         <div v-if="item.tracker.mode === 'count'" class="card-body">
-          <div v-if="item.today.isOffDay" class="off-day-pill">
-            😌 Off Day
+          <div v-if="item.today.isOffDay" class="off-row">
+            <Moon :size="15" />
+            <span>Scheduled Off Day</span>
           </div>
           <template v-else>
-            <div class="plan-line">
-              <span class="plan-label">
-                {{ item.tracker.direction === 'at_most' ? 'Today’s Plan:' : 'Today’s Goal:' }}
-                <strong class="mono">
+            <div class="metric-row">
+              <div>
+                <span class="micro-label">
+                  {{ item.tracker.direction === 'at_most' ? 'DAILY CAP' : 'DAILY TARGET' }}
+                </span>
+                <div class="metric-plan mono">
                   {{ item.today.plannedTarget }} {{ formatUnit(item.today.plannedTarget, item.tracker) }}
-                  <template v-if="item.tracker.direction === 'at_most' && item.today.plannedTarget === 0"> (Dry Day)</template>
-                </strong>
-              </span>
-              <span class="status-pill" :class="`pill-${item.today.status}`">
+                  <span v-if="item.tracker.direction === 'at_most' && item.today.plannedTarget === 0" class="dry-tag">
+                    DRY DAY
+                  </span>
+                </div>
+              </div>
+
+              <span class="status-tag" :class="`tag-${item.today.status}`">
                 <template v-if="item.today.status === 'on_target' && item.tracker.direction === 'at_most' && item.today.actualValue === 0">
-                  Zero Day 🌟
+                  ZERO DAY
                 </template>
-                <template v-else-if="item.today.status === 'on_target'">On Target ✓</template>
+                <template v-else-if="item.today.status === 'on_target'">ON TARGET</template>
                 <template v-else-if="item.today.status === 'over_target'">
-                  +{{ Math.round((item.today.actualValue - item.today.plannedTarget) * 100) / 100 }} Over
+                  +{{ Math.round((item.today.actualValue - item.today.plannedTarget) * 100) / 100 }} OVER
                 </template>
-                <template v-else-if="item.today.status === 'partial'">In Progress</template>
-                <template v-else>Not Logged</template>
+                <template v-else-if="item.today.status === 'partial'">IN PROGRESS</template>
+                <template v-else>UNLOGGED</template>
               </span>
             </div>
 
-            <!-- Interactive Counter -->
-            <div class="counter-controls">
+            <div class="control-row">
               <button
                 v-if="item.tracker.direction === 'at_most' && !item.today.logged"
-                class="zero-checkin-btn"
+                class="zero-btn"
                 @click="handleLogZero(item)"
               >
-                ✓ Check In: 0 {{ item.tracker.unit }}
+                <Check :size="15" />
+                <span>Log 0 {{ item.tracker.unit }}</span>
               </button>
 
-              <div v-else class="stepper-row">
+              <div v-else class="stepper">
                 <button
                   class="step-btn"
                   :disabled="!item.today.logged || item.today.actualValue <= 0"
                   @click="handleIncrement(item, -1)"
                   aria-label="Decrease"
                 >
-                  −
+                  <Minus :size="16" />
                 </button>
-                <div class="counter-readout">
-                  <span class="counter-num mono">{{ item.today.actualValue ?? 0 }}</span>
-                  <span class="counter-unit">{{ formatUnit(item.today.actualValue ?? 0, item.tracker) }}</span>
+                <div class="step-readout">
+                  <span class="mono step-num">{{ item.today.actualValue ?? 0 }}</span>
+                  <span class="step-unit">{{ formatUnit(item.today.actualValue ?? 0, item.tracker) }}</span>
                 </div>
                 <button
-                  class="step-btn plus"
+                  class="step-btn accent"
                   @click="handleIncrement(item, 1)"
                   aria-label="Increase"
                 >
-                  +
+                  <Plus :size="16" />
                 </button>
               </div>
 
               <button
                 v-if="item.tracker.direction === 'at_most' && !item.today.logged"
-                class="step-btn plus compact"
+                class="step-btn compact"
                 @click="handleIncrement(item, 1)"
-                :title="`Log ${item.tracker.step || 1}`"
+                :title="`Log +${item.tracker.step || 1}`"
               >
                 +{{ item.tracker.step || 1 }}
               </button>
             </div>
 
-            <div class="mini-progress-track">
+            <div class="flat-bar thin">
               <div
-                class="mini-progress-fill"
+                class="flat-bar-fill"
                 :class="{ over: item.today.status === 'over_target' }"
-                :style="{ width: getCountProgressPct(item.tracker, item.today) + '%' }"
+                :style="{ width: getCountProgressPct(item.tracker, item.today) + '%', backgroundColor: item.today.status === 'over_target' ? undefined : item.tracker.color }"
               ></div>
             </div>
           </template>
         </div>
 
-        <!-- ACTIVITY OR BINARY MODE BODY -->
+        <!-- ACTIVITY OR BINARY MODE -->
         <div v-else class="card-body">
-          <div v-if="item.today.isOffDay" class="off-day-pill">
-            💤 {{ item.tracker.mode === 'activity' ? 'Rest Day' : 'Off Day' }}
+          <div v-if="item.today.isOffDay" class="off-row">
+            <Moon :size="15" />
+            <span>{{ item.tracker.mode === 'activity' ? 'Rest Day' : 'Off Day' }}</span>
           </div>
           <template v-else>
-            <div v-if="item.tracker.mode === 'activity'" class="activity-title">
-              {{ item.today.plannedActivity || 'No activity planned yet' }}
+            <div v-if="item.tracker.mode === 'activity'" class="activity-row">
+              <span class="micro-label">PLANNED SESSION</span>
+              <div class="activity-name">{{ item.today.plannedActivity || 'No session planned' }}</div>
             </div>
 
             <button
-              class="checkin-toggle-btn"
+              class="toggle-btn"
               :class="{ done: item.today.status === 'completed' }"
               @click="handleToggleComplete(item)"
             >
-              <span class="check-circle">{{ item.today.status === 'completed' ? '✓' : '' }}</span>
-              <span>{{ item.today.status === 'completed' ? 'Completed Today' : 'Mark Complete' }}</span>
+              <span class="check-box">
+                <Check v-if="item.today.status === 'completed'" :size="14" :stroke-width="2.8" />
+              </span>
+              <span>{{ item.today.status === 'completed' ? 'Completed' : 'Mark Complete' }}</span>
             </button>
           </template>
         </div>
@@ -387,16 +393,16 @@ const getCountProgressPct = (tracker, day) => {
         <!-- Weekly Pace Footer -->
         <div class="card-footer">
           <template v-if="item.tracker.mode === 'count'">
-            <span class="week-pace mono">
-              Week: <strong>{{ item.weekSummary.actualTotal }}</strong> / {{ item.weekSummary.plannedTotal }} {{ item.tracker.unit }}
+            <span class="pace-text mono">
+              WEEK <strong class="ink">{{ item.weekSummary.actualTotal }}</strong> / {{ item.weekSummary.plannedTotal }} {{ item.tracker.unit }}
             </span>
-            <span v-if="item.tracker.direction === 'at_most' && item.weekSummary.zeroDays > 0" class="zero-chip">
-              🌟 {{ item.weekSummary.zeroDays }} zero-{{ item.weekSummary.zeroDays === 1 ? 'day' : 'days' }}
+            <span v-if="item.tracker.direction === 'at_most' && item.weekSummary.zeroDays > 0" class="zero-meta mono">
+              {{ item.weekSummary.zeroDays }} DRY
             </span>
           </template>
           <template v-else>
-            <span class="week-pace mono">
-              Week: <strong>{{ item.weekSummary.winDays }}</strong> / {{ item.weekSummary.trackableDays }} completed
+            <span class="pace-text mono">
+              WEEK <strong class="ink">{{ item.weekSummary.winDays }}</strong> / {{ item.weekSummary.trackableDays }} DONE
             </span>
           </template>
         </div>
@@ -416,189 +422,156 @@ const getCountProgressPct = (tracker, day) => {
 .today-view {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-lg);
+  gap: var(--space-5);
 }
 
-.today-hero {
-  padding: 24px 28px;
+.today-header {
+  padding: var(--space-5) var(--space-6);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 20px;
+  gap: var(--space-5);
   flex-wrap: wrap;
 }
 
-.date-kicker {
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--accent-primary);
+.today-header h1 {
+  font-size: 1.6rem;
+  margin-top: 2px;
 }
 
-.today-hero h1 {
-  font-size: 2rem;
-  margin-top: 4px;
-}
-
-.hero-sub {
-  color: var(--text-secondary);
-  margin-top: 4px;
-  font-size: 0.96rem;
-}
-
-.hero-sub .strong {
-  color: var(--text-primary);
-  font-weight: 700;
-}
-
-.hero-right {
+.header-right {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: var(--space-5);
+  flex-wrap: wrap;
 }
 
-.ring-wrap {
-  position: relative;
-  width: 60px;
-  height: 60px;
+.daily-progress {
+  min-width: 190px;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.progress-ring {
-  width: 60px;
-  height: 60px;
-  transform: rotate(-90deg);
+.progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
 }
 
-.ring-bg {
-  fill: none;
-  stroke: var(--surface-hover);
-  stroke-width: 3.4;
-}
-
-.ring-fill {
-  fill: none;
-  stroke: var(--accent-primary);
-  stroke-width: 3.4;
-  stroke-linecap: round;
-  transition: stroke-dasharray 0.45s ease;
-}
-
-.ring-text {
-  position: absolute;
+.progress-val {
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
-/* Onboarding Templates */
+.flat-bar {
+  width: 100%;
+  height: 5px;
+  background: var(--surface-hover);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.flat-bar.thin {
+  height: 4px;
+}
+
+.flat-bar-fill {
+  height: 100%;
+  background: var(--accent-primary);
+  transition: width 0.25s ease;
+}
+
+.flat-bar-fill.over {
+  background: var(--accent-warning);
+}
+
+/* Onboarding */
 .onboarding-section {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--space-4);
 }
 
-.onboarding-header h2 {
-  font-size: 1.5rem;
+.onboarding-head h2 {
+  font-size: 1.35rem;
+  margin-top: 2px;
 }
 
-.onboarding-header p {
+.onboarding-head p {
+  font-size: 0.88rem;
   color: var(--text-secondary);
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .templates-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
 
-.onboarding-card {
+.template-card {
   text-align: left;
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: 8px;
-  border-top: 3px solid var(--tpl-accent);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  border-left: 3px solid var(--tpl-accent);
 }
 
-.onboarding-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 12px 24px -10px var(--tpl-accent);
+.template-card:hover {
+  border-color: var(--border-strong);
+  border-left-color: var(--tpl-accent);
+  background: var(--surface-raised);
 }
 
-.tpl-head {
+.tpl-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
 
-.tpl-emoji {
-  font-size: 1.9rem;
+.template-card h3 {
+  font-size: 1rem;
 }
 
-.tpl-mode-tag {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 3px 9px;
-  border-radius: 99px;
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
-}
-
-.onboarding-card p {
-  font-size: 0.88rem;
+.template-card p {
+  font-size: 0.84rem;
   color: var(--text-secondary);
   flex: 1;
 }
 
-.tpl-cta {
-  font-size: 0.85rem;
+.tpl-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
   font-weight: 700;
   color: var(--tpl-accent);
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
-/* Today Tracker Cards */
+/* Active Today Cards */
 .cards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
-  gap: 18px;
+  gap: var(--space-4);
 }
 
 .today-card {
-  position: relative;
-  overflow: hidden;
-  padding: 20px;
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  transition: transform 0.2s ease, border-color 0.2s ease;
-}
-
-.today-card:hover {
-  border-color: var(--glass-border-strong);
-}
-
-.card-accent-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: var(--tracker-accent, var(--accent-primary));
+  gap: var(--space-4);
+  border-left: 3px solid var(--tracker-accent, var(--accent-primary));
 }
 
 .card-top {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
 }
 
@@ -606,36 +579,44 @@ const getCountProgressPct = (tracker, day) => {
   display: flex;
   align-items: center;
   gap: 12px;
-  cursor: pointer;
+  background: transparent;
+  text-align: left;
+  padding: 0;
 }
 
-.tracker-emoji {
-  font-size: 1.9rem;
-  line-height: 1;
+.icon-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tracker-accent, var(--tpl-accent, var(--accent-primary))) 14%, var(--surface-raised));
+  color: var(--tracker-accent, var(--tpl-accent, var(--accent-primary)));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.tracker-identity h3 {
-  font-size: 1.15rem;
+.identity-text h3 {
+  font-size: 1rem;
+  line-height: 1.2;
 }
 
-.tracker-meta {
-  font-size: 0.78rem;
-  color: var(--text-secondary);
-}
-
-.week-link-btn {
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
+.week-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
-  padding: 5px 10px;
-  border-radius: 99px;
-  font-size: 0.78rem;
+  color: var(--text-secondary);
+  padding: 5px 9px;
+  border-radius: var(--radius-xs);
+  font-size: 0.76rem;
   font-weight: 600;
 }
 
-.week-link-btn:hover {
+.week-btn:hover {
   color: var(--text-primary);
-  border-color: var(--tracker-accent);
+  border-color: var(--border-strong);
 }
 
 .card-body {
@@ -645,195 +626,205 @@ const getCountProgressPct = (tracker, day) => {
   flex: 1;
 }
 
-.plan-line {
+.metric-row {
   display: flex;
   justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.metric-plan {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 2px;
+  display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.86rem;
-  color: var(--text-secondary);
 }
 
-.plan-line strong {
-  color: var(--text-primary);
-}
-
-.status-pill {
-  font-size: 0.74rem;
+.dry-tag {
+  font-size: 0.65rem;
   font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 99px;
-  background: var(--surface-subtle);
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-hover);
   color: var(--text-secondary);
-  white-space: nowrap;
 }
 
-.pill-on_target {
-  background: rgba(16, 185, 129, 0.16);
+.status-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  padding: 3px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  border: 1px solid var(--border-color);
+}
+
+.tag-on_target {
   color: var(--accent-primary);
+  border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent);
 }
 
-.pill-over_target {
-  background: rgba(245, 158, 11, 0.18);
+.tag-over_target {
   color: var(--accent-warning);
+  border-color: color-mix(in srgb, var(--accent-warning) 45%, transparent);
 }
 
-.pill-partial {
-  background: rgba(99, 102, 241, 0.16);
+.tag-partial {
   color: var(--accent-secondary);
+  border-color: color-mix(in srgb, var(--accent-secondary) 40%, transparent);
 }
 
-.counter-controls {
+.control-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
-.zero-checkin-btn {
+.zero-btn {
   flex: 1;
-  padding: 12px 14px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--tracker-accent) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tracker-accent) 45%, transparent);
+  background: var(--surface-raised);
+  border: 1px solid color-mix(in srgb, var(--tracker-accent) 55%, var(--border-color));
   color: var(--text-primary);
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
 }
 
-.zero-checkin-btn:hover {
+.zero-btn:hover {
   background: var(--tracker-accent);
-  color: #ffffff;
+  border-color: var(--tracker-accent);
+  color: #090b0d;
 }
 
-.stepper-row {
+.stepper {
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--surface-subtle);
+  background: var(--surface-input);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
-  padding: 6px;
+  padding: 4px;
 }
 
 .step-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 8px;
-  background: var(--surface-solid);
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  font-size: 1.25rem;
-  font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
+  font-weight: 700;
 }
 
-.step-btn.plus {
+.step-btn.accent {
   background: var(--tracker-accent);
   border-color: var(--tracker-accent);
-  color: #ffffff;
+  color: #090b0d;
 }
 
 .step-btn.compact {
   width: auto;
-  padding: 0 14px;
-  height: 46px;
-  font-size: 0.95rem;
+  height: 42px;
+  padding: 0 12px;
+  font-size: 0.84rem;
 }
 
 .step-btn:disabled {
-  opacity: 0.35;
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
 .step-btn:hover:not(:disabled) {
-  filter: brightness(1.1);
+  filter: brightness(1.08);
 }
 
-.counter-readout {
+.step-readout {
   display: flex;
   align-items: baseline;
   gap: 6px;
 }
 
-.counter-num {
-  font-size: 1.65rem;
-  font-weight: 800;
+.step-num {
+  font-size: 1.5rem;
+  font-weight: 700;
   color: var(--text-primary);
 }
 
-.counter-unit {
-  font-size: 0.85rem;
+.step-unit {
+  font-size: 0.8rem;
   color: var(--text-secondary);
 }
 
-.mini-progress-track {
-  height: 6px;
-  background: var(--surface-subtle);
-  border-radius: 99px;
-  overflow: hidden;
+.activity-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.mini-progress-fill {
-  height: 100%;
-  background: var(--tracker-accent);
-  border-radius: 99px;
-  transition: width 0.35s ease;
-}
-
-.mini-progress-fill.over {
-  background: var(--accent-warning);
-}
-
-.activity-title {
-  font-size: 1.08rem;
-  font-weight: 600;
+.activity-name {
+  font-size: 1.02rem;
+  font-weight: 700;
   color: var(--text-primary);
 }
 
-.checkin-toggle-btn {
+.toggle-btn {
+  height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 12px 16px;
+  gap: 8px;
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: 0.88rem;
 }
 
-.checkin-toggle-btn:hover {
+.toggle-btn:hover {
   border-color: var(--tracker-accent);
 }
 
-.checkin-toggle-btn.done {
+.toggle-btn.done {
   background: var(--tracker-accent);
   border-color: var(--tracker-accent);
-  color: #ffffff;
+  color: #090b0d;
 }
 
-.check-circle {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 2px solid currentColor;
+.check-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1.8px solid currentColor;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.82rem;
 }
 
-.off-day-pill {
+.off-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   padding: 14px;
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  text-align: center;
+  background: var(--surface-raised);
   color: var(--text-secondary);
+  font-size: 0.86rem;
   font-weight: 600;
 }
 
@@ -843,15 +834,15 @@ const getCountProgressPct = (tracker, day) => {
   align-items: center;
   padding-top: 10px;
   border-top: 1px solid var(--border-color);
-  font-size: 0.8rem;
-  color: var(--text-secondary);
+  font-size: 0.74rem;
+  color: var(--text-muted);
 }
 
-.week-pace strong {
+.ink {
   color: var(--text-primary);
 }
 
-.zero-chip {
+.zero-meta {
   font-weight: 700;
   color: var(--accent-primary);
 }
@@ -865,37 +856,26 @@ const getCountProgressPct = (tracker, day) => {
   gap: 10px;
 }
 
-.state-icon {
-  font-size: 2.4rem;
+.err-icon {
+  color: var(--accent-danger);
 }
 
-/* Skeletons */
 .skeleton-card {
-  min-height: 210px;
+  min-height: 195px;
 }
 
 .skel-line {
-  height: 16px;
-  background: var(--surface-subtle);
-  border-radius: 6px;
-  animation: pulse 1.4s infinite ease-in-out;
+  height: 14px;
+  background: var(--surface-raised);
+  border-radius: 4px;
 }
 
-.skel-line.short { width: 55%; }
-.skel-line.tall { height: 52px; }
-
-@keyframes pulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 0.7; }
-}
+.skel-line.short { width: 50%; }
+.skel-line.tall { height: 42px; }
 
 @media (max-width: 600px) {
-  .today-hero {
-    padding: 18px;
-  }
-
-  .today-hero h1 {
-    font-size: 1.55rem;
+  .today-header {
+    padding: var(--space-4);
   }
 
   .cards-grid {

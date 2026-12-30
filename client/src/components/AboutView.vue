@@ -1,13 +1,18 @@
 <template>
-  <div class="about-container glass-panel">
+  <div class="about-container flat-card">
     <div class="about-content">
-      <h1>About the Creator</h1>
+      <span class="micro-label">ABOUT</span>
+      <h1>Track Star</h1>
       <p class="intro">
-        Track Star was built by <strong>Bryan Dunk</strong>, a Chicago-based web developer and creative.
+        Built by <strong>Bryan Dunk</strong>, a Chicago-based web developer and creative.
       </p>
 
       <div class="links">
         <a href="https://idrumgood.com" target="_blank" rel="noopener">idrumgood.com</a>
+      </div>
+
+      <div class="back-link">
+        <router-link to="/">Return to App</router-link>
       </div>
     </div>
   </div>
@@ -15,48 +20,53 @@
 
 <style scoped>
 .about-container {
-  max-width: 800px;
-  margin: var(--spacing-xl) auto;
-  padding: var(--spacing-xl);
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  max-width: 720px;
+  margin: var(--space-8) auto;
+  padding: var(--space-8);
 }
 
 .about-content {
   text-align: center;
-  max-width: 600px;
 }
 
 h1 {
-  font-size: 2.5rem;
-  margin-bottom: var(--spacing-md);
-  color: var(--text-primary);
+  font-size: 2rem;
+  margin: var(--space-2) 0 var(--space-4);
 }
 
 .intro {
-  font-size: 1.25rem;
-  color: var(--accent-primary);
-  margin-bottom: var(--spacing-lg);
+  font-size: 1.05rem;
+  color: var(--text-secondary);
+  margin-bottom: var(--space-5);
 }
 
-.links {
-  display: flex;
-  justify-content: center;
-  gap: var(--spacing-lg);
-  margin-top: var(--spacing-lg);
+.intro strong {
+  color: var(--text-primary);
 }
 
 .links a {
-  color: var(--accent-secondary);
+  color: var(--accent-primary);
   text-decoration: none;
-  font-weight: 600;
-  transition: color 0.2s ease;
+  font-weight: 700;
 }
 
 .links a:hover {
-  color: var(--accent-primary);
-  text-underline-offset: 4px;
+  text-decoration: underline;
+}
+
+.back-link {
+  margin-top: var(--space-5);
+}
+
+.back-link a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.back-link a:hover {
+  color: var(--text-primary);
   text-decoration: underline;
 }
 </style>

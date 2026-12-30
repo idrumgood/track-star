@@ -6,8 +6,8 @@ describe('DayCard.vue', () => {
     const activityTracker = {
         mode: 'activity',
         direction: 'at_least',
-        color: '#10b981',
-        icon: '🏋️'
+        color: '#16c784',
+        icon: 'dumbbell'
     };
 
     const drinkingTracker = {
@@ -17,7 +17,7 @@ describe('DayCard.vue', () => {
         unit: 'drinks',
         unitSingular: 'drink',
         step: 1,
-        icon: '🍷'
+        icon: 'wine'
     };
 
     const day = {
@@ -41,22 +41,22 @@ describe('DayCard.vue', () => {
         expect(wrapper.emitted('toggle-complete')[0]).toEqual([day.id]);
     });
 
-    it('shows DONE overlay when activity day is completed', () => {
+    it('marks activity card as completed with checked indicator and DONE status', () => {
         const completedDay = { ...day, status: 'completed', logged: true };
         const wrapper = mount(DayCard, {
             props: { day: completedDay, tracker: activityTracker }
         });
-        expect(wrapper.find('.stamp-overlay').exists()).toBe(true);
-        expect(wrapper.find('.stamp-overlay').text()).toBe('DONE');
+        expect(wrapper.find('.activity-check.checked').exists()).toBe(true);
+        expect(wrapper.find('.status-label').text()).toBe('DONE');
     });
 
-    it('shows Rest Day indicator for off days', () => {
+    it('shows Rest state for off days', () => {
         const restDay = { ...day, isOffDay: true, status: 'off_day', plannedActivity: '' };
         const wrapper = mount(DayCard, {
             props: { day: restDay, tracker: activityTracker }
         });
-        expect(wrapper.find('.rest-indicator').exists()).toBe(true);
-        expect(wrapper.text()).toContain('Rest Day');
+        expect(wrapper.find('.off-state').exists()).toBe(true);
+        expect(wrapper.text()).toContain('Rest');
     });
 
     it('emits log-count when logging 0 drinks on an unlogged at_most count day', async () => {

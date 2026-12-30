@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { Check, FileText, Minus, Moon, Pencil, Plus } from 'lucide-vue-next';
 import { formatUnit } from '../utils/trackerTemplates';
 
 const props = defineProps({
@@ -9,7 +10,7 @@ const props = defineProps({
         default: () => ({
             mode: 'activity',
             direction: 'at_least',
-            color: '#10b981',
+            color: '#16c784',
             unit: 'units',
             unitSingular: 'unit',
             step: 1
@@ -23,7 +24,7 @@ const emit = defineEmits(['toggle-complete', 'log-count', 'edit-day']);
 
 const mode = computed(() => props.tracker?.mode || 'activity');
 const direction = computed(() => props.tracker?.direction || 'at_least');
-const accent = computed(() => props.tracker?.color || '#10b981');
+const accent = computed(() => props.tracker?.color || '#16c784');
 
 const isOffDay = computed(() => Boolean(props.day.isOffDay));
 const isCompleted = computed(() => props.day.status === 'completed');
@@ -37,8 +38,7 @@ const canLog = computed(() => !props.isFuture && !isOffDay.value);
 
 const dateObj = computed(() => new Date(props.day.date));
 const dayNumber = computed(() => dateObj.value.getUTCDate());
-const monthShort = computed(() => dateObj.value.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }));
-const dayNameFull = computed(() => props.day.dayName);
+const dayShort = computed(() => (props.day.dayName || '').slice(0, 3).toUpperCase());
 
 const stepSize = computed(() => Number(props.tracker?.step || 1));
 
@@ -72,7 +72,7 @@ const progressPct = computed(() => {
 
 <template>
   <div
-    class="calendar-card"
+    class="day-card flat-card"
     :class="{
       'off-day': isOffDay,
       'win': isWin,
@@ -85,83 +85,80 @@ const progressPct = computed(() => {
     :style="{ '--card-accent': accent }"
     @click="handleCardClick"
   >
-    <!-- Top Binder Rings -->
-    <div class="binder-rings">
-      <span class="ring" v-for="n in 3" :key="n"></span>
-    </div>
+    <!-- Flat Top Signal Bar -->
+    <div class="status-strip"></div>
 
-    <!-- Header Strip -->
-    <div class="calendar-header">
-      <div class="header-top-row">
-        <span class="month-label">{{ monthShort }}</span>
-        <span v-if="isToday" class="today-badge">TODAY</span>
+    <!-- Compact Day Header -->
+    <div class="day-header">
+      <div class="day-id">
+        <span class="weekday-short">{{ dayShort }}</span>
+        <span class="day-num mono">{{ dayNumber }}</span>
       </div>
-      <span class="day-label mono">{{ dayNumber }}</span>
-      <span class="weekday-label">{{ dayNameFull }}</span>
+
+      <div class="header-actions" @click.stop>
+        <span v-if="isToday" class="today-dot" title="Today">TODAY</span>
+        <slot name="actions-extra">
+          <button class="edit-icon-btn" @click="$emit('edit-day', day)" title="Edit day" aria-label="Edit day">
+            <Pencil :size="13" />
+          </button>
+        </slot>
+      </div>
     </div>
 
-    <!-- Main Body -->
-    <div class="calendar-body">
-      <div v-if="isOffDay" class="rest-indicator">
-        <span class="rest-icon">{{ mode === 'activity' ? '💤' : '😌' }}</span>
-        <span>{{ mode === 'activity' ? 'Rest Day' : 'Off Day' }}</span>
+    <!-- Body -->
+    <div class="day-body">
+      <div v-if="isOffDay" class="off-state">
+        <Moon :size="16" />
+        <span>{{ mode === 'activity' ? 'Rest' : 'Off' }}</span>
       </div>
 
       <!-- COUNT MODE -->
       <div v-else-if="mode === 'count'" class="count-body" @click.stop>
-        <div class="target-caption">
-          {{ direction === 'at_most' ? 'Plan:' : 'Goal:' }}
-          <strong class="mono">
-            {{ day.plannedTarget ?? 0 }} {{ formatUnit(day.plannedTarget ?? 0, tracker) }}
-          </strong>
+        <div class="cap-label">
+          <span class="micro-label">{{ direction === 'at_most' ? 'CAP' : 'GOAL' }}</span>
+          <span class="mono cap-num">{{ day.plannedTarget ?? 0 }}</span>
         </div>
 
         <template v-if="isFuture">
-          <div class="future-target-display mono">
-            {{ day.plannedTarget ?? 0 }}
-          </div>
-          <span class="future-sub">
-            {{ direction === 'at_most' && day.plannedTarget === 0 ? 'Planned Dry Day' : `Planned ${tracker.unit}` }}
+          <div class="future-num mono">{{ day.plannedTarget ?? 0 }}</div>
+          <span class="micro-label">
+            {{ direction === 'at_most' && day.plannedTarget === 0 ? 'DRY PLAN' : (tracker.unit || 'UNITS').toUpperCase() }}
           </span>
         </template>
 
         <template v-else>
-          <!-- Unlogged at_most day: quick zero check-in + plus -->
-          <div v-if="direction === 'at_most' && !day.logged" class="quick-log-stack">
+          <div v-if="direction === 'at_most' && !day.logged" class="quick-log">
             <button class="zero-btn" @click="logZero">
-              ✓ Log 0 {{ tracker.unit }}
+              <Check :size="13" />
+              <span>Log 0</span>
             </button>
-            <button class="plus-small-btn" @click="adjustCount(1)">
-              +{{ stepSize }} {{ formatUnit(stepSize, tracker) }}
+            <button class="add-btn" @click="adjustCount(1)">
+              +{{ stepSize }}
             </button>
           </div>
 
-          <!-- Logged OR at_least stepper -->
-          <div v-else class="card-stepper">
+          <div v-else class="stepper-compact">
             <button
-              class="card-step-btn"
+              class="s-btn"
               :disabled="!day.logged || (day.actualValue ?? 0) <= 0"
               @click="adjustCount(-1)"
               aria-label="Decrease"
             >
-              −
+              <Minus :size="13" />
             </button>
-            <div class="card-count-val">
-              <span class="mono">{{ day.actualValue ?? 0 }}</span>
-              <small>{{ formatUnit(day.actualValue ?? 0, tracker) }}</small>
-            </div>
+            <span class="actual-num mono">{{ day.actualValue ?? 0 }}</span>
             <button
-              class="card-step-btn accent"
+              class="s-btn accent"
               @click="adjustCount(1)"
               aria-label="Increase"
             >
-              +
+              <Plus :size="13" />
             </button>
           </div>
 
-          <div class="card-progress-bar">
+          <div class="bar-track">
             <div
-              class="card-progress-fill"
+              class="bar-fill"
               :class="{ over: isOverTarget }"
               :style="{ width: progressPct + '%' }"
             ></div>
@@ -170,202 +167,188 @@ const progressPct = computed(() => {
       </div>
 
       <!-- ACTIVITY MODE -->
-      <div v-else-if="mode === 'activity'" class="plan-content">
-        <h3 :class="{ strike: isCompleted }">
-          {{ day.plannedActivity || 'Tap Edit to Plan' }}
+      <div v-else-if="mode === 'activity'" class="activity-body">
+        <div class="activity-check" :class="{ checked: isCompleted }">
+          <Check v-if="isCompleted" :size="15" :stroke-width="2.8" />
+        </div>
+        <h3 class="activity-label" :class="{ done: isCompleted }">
+          {{ day.plannedActivity || 'Unplanned' }}
         </h3>
       </div>
 
       <!-- BINARY MODE -->
-      <div v-else class="binary-content">
-        <span class="binary-icon">{{ tracker.icon }}</span>
-        <span class="binary-hint">
-          {{ isCompleted ? 'Done!' : (isFuture ? 'Scheduled' : 'Tap to complete') }}
+      <div v-else class="binary-body">
+        <div class="binary-check" :class="{ checked: isCompleted }">
+          <Check v-if="isCompleted" :size="18" :stroke-width="2.8" />
+        </div>
+        <span class="micro-label">
+          {{ isCompleted ? 'DONE' : (isFuture ? 'SCHEDULED' : 'CHECK IN') }}
         </span>
       </div>
 
-      <!-- Extras chips (activity mode or any extras present) -->
-      <div v-if="day.extras && day.extras.length > 0" class="extras-grid">
-        <span v-for="(extra, idx) in day.extras" :key="idx" class="extra-chip">
-          + {{ extra }}
+      <!-- Extras -->
+      <div v-if="day.extras && day.extras.length > 0" class="extras-list">
+        <span v-for="(extra, idx) in day.extras" :key="idx" class="extra-tag">
+          +{{ extra }}
         </span>
-      </div>
-
-      <!-- Note preview -->
-      <div v-if="day.note" class="note-preview" :title="day.note">
-        📝 {{ day.note }}
-      </div>
-
-      <!-- Footer -->
-      <div class="card-footer">
-        <div class="status-text" :class="`st-${day.status}`">
-          <template v-if="isOnTarget && direction === 'at_most' && day.actualValue === 0">Zero Day 🌟</template>
-          <template v-else-if="isOnTarget">On Target ✓</template>
-          <template v-else-if="isCompleted">Completed ✓</template>
-          <template v-else-if="isOverTarget">
-            +{{ Math.round((day.actualValue - day.plannedTarget) * 100) / 100 }} Over
-          </template>
-          <template v-else-if="day.status === 'partial'">In Progress</template>
-          <template v-else-if="isUnlogged">Check In</template>
-          <template v-else-if="isSkipped">Skipped</template>
-        </div>
-
-        <div class="actions-area" @click.stop>
-          <slot name="actions-extra">
-            <button class="edit-mini-btn" @click="$emit('edit-day', day)">✎ Edit</button>
-          </slot>
-        </div>
       </div>
     </div>
 
-    <!-- Stamp Overlay for activity/binary completion -->
-    <div v-if="mode !== 'count' && isCompleted" class="stamp-overlay">
-      DONE
+    <!-- Footer Status -->
+    <div class="day-footer">
+      <span class="status-label" :class="`st-${day.status}`">
+        <template v-if="isOnTarget && direction === 'at_most' && day.actualValue === 0">DRY DAY</template>
+        <template v-else-if="isOnTarget">ON TARGET</template>
+        <template v-else-if="isCompleted">DONE</template>
+        <template v-else-if="isOverTarget">+{{ Math.round((day.actualValue - day.plannedTarget) * 100) / 100 }} OVER</template>
+        <template v-else-if="day.status === 'partial'">PARTIAL</template>
+        <template v-else-if="isUnlogged">LOG DAY</template>
+        <template v-else-if="isSkipped">MISSED</template>
+        <template v-else-if="isOffDay">{{ mode === 'activity' ? 'REST' : 'OFF' }}</template>
+        <template v-else>PLANNED</template>
+      </span>
+
+      <span v-if="day.note" class="note-dot" :title="day.note">
+        <FileText :size="12" />
+      </span>
     </div>
   </div>
 </template>
 
 <style scoped>
-.calendar-card {
-  background: var(--surface-card);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-md);
-  overflow: hidden;
+.day-card {
   display: flex;
   flex-direction: column;
   position: relative;
-  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
-  border: 1px solid var(--border-color);
-  min-height: 235px;
-  width: 100%;
+  overflow: hidden;
+  min-height: 205px;
   user-select: none;
 }
 
-.calendar-card.is-today {
-  border-color: var(--card-accent);
-  box-shadow: 0 0 0 1px var(--card-accent), var(--shadow-md);
-}
-
-.calendar-card.interactive {
+.day-card.interactive {
   cursor: pointer;
 }
 
-.calendar-card.interactive:hover {
-  transform: translateY(-4px);
+.day-card.interactive:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+}
+
+.day-card.is-today {
   border-color: var(--card-accent);
 }
 
-.calendar-card.win {
-  border-color: var(--card-accent);
+.day-card.off-day {
+  opacity: 0.65;
 }
 
-.calendar-card.over-target {
-  border-color: var(--accent-warning);
-}
-
-.calendar-card.skipped {
-  border-color: rgba(244, 63, 94, 0.55);
-}
-
-.calendar-card.off-day {
-  opacity: 0.72;
-}
-
-/* Binder Rings */
-.binder-rings {
-  position: absolute;
-  top: -6px;
-  left: 0;
+.status-strip {
+  height: 3px;
   width: 100%;
-  display: flex;
-  justify-content: space-evenly;
-  z-index: 5;
-  pointer-events: none;
+  background: var(--border-color);
 }
 
-.ring {
-  width: 12px;
-  height: 12px;
-  background: var(--ring-bg);
-  border-radius: 6px;
-  border: 2px solid var(--ring-border);
+.day-card.win .status-strip {
+  background: var(--card-accent);
 }
 
-/* Header */
-.calendar-header {
-  background: var(--bg-secondary);
-  padding: 14px 10px 10px;
-  text-align: center;
-  border-bottom: 2px dashed var(--border-color);
+.day-card.over-target .status-strip {
+  background: var(--accent-warning);
+}
+
+.day-card.skipped .status-strip {
+  background: var(--accent-danger);
+}
+
+.day-header {
   display: flex;
-  flex-direction: column;
+  justify-content: space-between;
   align-items: center;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--border-color);
 }
 
-.header-top-row {
+.day-id {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
 }
 
-.month-label {
-  font-size: 0.74rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: var(--text-muted);
+.weekday-short {
+  font-size: 0.72rem;
   font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
 }
 
-.today-badge {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  padding: 1px 6px;
-  border-radius: 99px;
-  background: var(--card-accent);
-  color: #ffffff;
-}
-
-.day-label {
-  font-size: 2.6rem;
-  font-weight: 800;
-  line-height: 1.05;
+.day-num {
+  font-size: 1.1rem;
+  font-weight: 700;
   color: var(--text-primary);
-  margin: 2px 0;
 }
 
-.calendar-card.win .day-label {
+.day-card.win .day-num {
   color: var(--card-accent);
 }
 
-.calendar-card.over-target .day-label {
+.day-card.over-target .day-num {
   color: var(--accent-warning);
 }
 
-.calendar-card.skipped .day-label {
-  color: var(--accent-danger);
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
-.weekday-label {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-  font-weight: 600;
+.today-dot {
+  font-size: 0.6rem;
+  font-weight: 800;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--card-accent);
+  color: #090b0d;
 }
 
-/* Body */
-.calendar-body {
-  padding: 14px;
+.edit-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.edit-icon-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.day-body {
+  padding: 14px 12px;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  text-align: center;
   gap: 10px;
+  text-align: center;
 }
 
+.off-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+/* Count */
 .count-body {
   width: 100%;
   display: flex;
@@ -374,215 +357,198 @@ const progressPct = computed(() => {
   gap: 10px;
 }
 
-.target-caption {
-  font-size: 0.8rem;
+.cap-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cap-num {
+  font-size: 0.82rem;
+  font-weight: 700;
   color: var(--text-secondary);
 }
 
-.target-caption strong {
-  color: var(--text-primary);
-}
-
-.future-target-display {
-  font-size: 2rem;
-  font-weight: 800;
+.future-num {
+  font-size: 1.7rem;
+  font-weight: 700;
   color: var(--text-muted);
+  line-height: 1;
 }
 
-.future-sub {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.quick-log-stack {
+.quick-log {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  width: 100%;
 }
 
 .zero-btn {
   width: 100%;
-  padding: 8px 10px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--card-accent) 18%, transparent);
-  border: 1px solid color-mix(in srgb, var(--card-accent) 45%, transparent);
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  border: 1px solid color-mix(in srgb, var(--card-accent) 55%, var(--border-color));
   color: var(--text-primary);
+  font-size: 0.78rem;
   font-weight: 700;
-  font-size: 0.85rem;
 }
 
 .zero-btn:hover {
   background: var(--card-accent);
-  color: #ffffff;
+  border-color: var(--card-accent);
+  color: #090b0d;
 }
 
-.plus-small-btn {
+.add-btn {
   width: 100%;
-  padding: 6px 10px;
-  border-radius: var(--radius-sm);
+  height: 28px;
+  border-radius: var(--radius-xs);
   background: var(--surface-subtle);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
-  font-weight: 600;
-  font-size: 0.8rem;
+  font-size: 0.76rem;
+  font-weight: 700;
 }
 
-.plus-small-btn:hover {
+.add-btn:hover {
   color: var(--text-primary);
-  border-color: var(--card-accent);
+  border-color: var(--border-strong);
 }
 
-.card-stepper {
+.stepper-compact {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: var(--surface-subtle);
+  background: var(--surface-input);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  padding: 4px;
+  border-radius: var(--radius-xs);
+  padding: 3px;
 }
 
-.card-step-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  background: var(--surface-solid);
-  border: 1px solid var(--border-color);
+.s-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 3px;
+  background: var(--surface-raised);
   color: var(--text-primary);
-  font-size: 1.1rem;
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.card-step-btn.accent {
+.s-btn.accent {
   background: var(--card-accent);
-  border-color: var(--card-accent);
-  color: #ffffff;
+  color: #090b0d;
 }
 
-.card-step-btn:disabled {
-  opacity: 0.35;
+.s-btn:disabled {
+  opacity: 0.3;
   cursor: not-allowed;
 }
 
-.card-count-val {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  line-height: 1.1;
+.actual-num {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
-.card-count-val span {
-  font-size: 1.4rem;
-  font-weight: 800;
-}
-
-.card-count-val small {
-  font-size: 0.7rem;
-  color: var(--text-muted);
-}
-
-.card-progress-bar {
+.bar-track {
   width: 100%;
-  height: 5px;
-  border-radius: 99px;
-  background: var(--surface-subtle);
+  height: 3px;
+  background: var(--surface-hover);
+  border-radius: 2px;
   overflow: hidden;
 }
 
-.card-progress-fill {
+.bar-fill {
   height: 100%;
   background: var(--card-accent);
-  transition: width 0.3s ease;
 }
 
-.card-progress-fill.over {
+.bar-fill.over {
   background: var(--accent-warning);
 }
 
-.plan-content h3 {
-  font-size: 1.18rem;
+/* Activity & Binary */
+.activity-body,
+.binary-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.activity-check,
+.binary-check {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-raised);
+  color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.binary-check {
+  width: 38px;
+  height: 38px;
+}
+
+.activity-check.checked,
+.binary-check.checked {
+  background: var(--card-accent);
+  border-color: var(--card-accent);
+  color: #090b0d;
+}
+
+.activity-label {
+  font-size: 0.92rem;
   font-weight: 600;
+  line-height: 1.3;
   word-break: break-word;
 }
 
-.plan-content h3.strike {
-  text-decoration: line-through;
-  opacity: 0.55;
-}
-
-.binary-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.binary-icon {
-  font-size: 2rem;
-}
-
-.binary-hint {
-  font-size: 0.82rem;
+.activity-label.done {
   color: var(--text-secondary);
 }
 
-.extras-grid {
+.extras-list {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 5px;
-}
-
-.extra-chip {
-  font-size: 0.74rem;
-  background: var(--surface-subtle);
-  color: var(--accent-secondary);
-  padding: 2px 8px;
-  border-radius: 99px;
-  border: 1px solid var(--border-color);
-  font-weight: 600;
-}
-
-.note-preview {
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rest-indicator {
-  color: var(--text-muted);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   gap: 4px;
+}
+
+.extra-tag {
+  font-size: 0.68rem;
   font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
 }
 
-.rest-icon {
-  font-size: 1.8rem;
-}
-
-.card-footer {
-  margin-top: auto;
-  width: 100%;
+.day-footer {
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-color);
-  min-height: 36px;
 }
 
-.status-text {
-  font-size: 0.76rem;
+.status-label {
+  font-size: 0.66rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
   color: var(--text-muted);
 }
 
@@ -600,34 +566,8 @@ const progressPct = computed(() => {
   color: var(--accent-danger);
 }
 
-.edit-mini-btn {
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-color);
-  padding: 4px 9px;
-  border-radius: 6px;
-  font-size: 0.76rem;
-  font-weight: 600;
-}
-
-.edit-mini-btn:hover {
-  color: var(--text-primary);
-  border-color: var(--card-accent);
-}
-
-.stamp-overlay {
-  position: absolute;
-  top: 52%;
-  left: 50%;
-  transform: translate(-50%, -50%) rotate(-14deg);
-  border: 3px solid var(--card-accent);
-  color: var(--card-accent);
-  font-size: 1.7rem;
-  font-weight: 900;
-  padding: 6px 16px;
-  border-radius: 10px;
-  opacity: 0.25;
-  pointer-events: none;
-  text-transform: uppercase;
+.note-dot {
+  color: var(--text-muted);
+  display: flex;
 }
 </style>

@@ -1,5 +1,7 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
+import { Copy, Minus, Plus, RotateCcw, TrendingDown, X } from 'lucide-vue-next';
+import TrackerIcon from './TrackerIcon.vue';
 import { apiFetch } from '../utils/api';
 import { getLocalTodayId } from '../utils/dateHelpers';
 import { formatUnit } from '../utils/trackerTemplates';
@@ -60,7 +62,7 @@ const applyDefaultPlan = () => {
             plannedActivity: props.tracker.mode === 'activity' ? (slot.label || '') : ''
         };
     });
-    helperMessage.value = 'Applied your default weekly schedule.';
+    helperMessage.value = 'Applied default schedule.';
 };
 
 const copyLastWeek = async () => {
@@ -85,7 +87,7 @@ const copyLastWeek = async () => {
                     plannedActivity: props.tracker.mode === 'activity' ? (prev.plannedActivity || '') : ''
                 };
             });
-            helperMessage.value = 'Copied last week’s plan!';
+            helperMessage.value = 'Copied last week’s plan.';
         }
     } catch (e) {
         console.error('Failed to copy last week:', e);
@@ -108,9 +110,9 @@ const stepDownHighestDay = () => {
     if (maxIdx !== -1) {
         const nextVal = Math.max(0, Math.round((maxVal - step) * 100) / 100);
         draftDays.value[maxIdx].plannedTarget = nextVal;
-        helperMessage.value = `Trimmed ${draftDays.value[maxIdx].dayName} by ${step} — nice steady step down!`;
+        helperMessage.value = `Trimmed ${draftDays.value[maxIdx].dayName} by ${step}.`;
     } else {
-        helperMessage.value = 'Already at 0 across the whole week!';
+        helperMessage.value = 'Already at 0 across the week.';
     }
 };
 
@@ -131,45 +133,48 @@ const handleSave = () => {
 
 <template>
   <div v-if="isOpen && tracker" class="modal-backdrop" @click.self="$emit('close')">
-    <div class="modal glass-panel" :style="{ '--plan-accent': tracker.color }">
+    <div class="modal flat-card" :style="{ '--plan-accent': tracker.color }">
       <div class="modal-header">
-        <div>
-          <h2>Plan Your Week — {{ tracker.icon }} {{ tracker.name }}</h2>
-          <p class="header-sub">
-            <template v-if="tracker.mode === 'count'">
-              Weekly total: <strong class="mono">{{ weeklyTotal }} {{ formatUnit(weeklyTotal, tracker) }}</strong>
-              <template v-if="tracker.direction === 'at_most'"> • {{ zeroDaysCount }} zero-{{ zeroDaysCount === 1 ? 'day' : 'days' }}</template>
-            </template>
-            <template v-else>
-              Set your schedule for all 7 days at once.
-            </template>
-          </p>
+        <div class="title-row">
+          <span class="icon-badge">
+            <TrackerIcon :name="tracker.icon" :size="18" />
+          </span>
+          <div>
+            <h2>Plan Week · {{ tracker.name }}</h2>
+            <p class="header-sub mono">
+              <template v-if="tracker.mode === 'count'">
+                TOTAL <strong>{{ weeklyTotal }} {{ formatUnit(weeklyTotal, tracker) }}</strong>
+                <template v-if="tracker.direction === 'at_most'"> · {{ zeroDaysCount }} DRY</template>
+              </template>
+              <template v-else>SET 7-DAY SCHEDULE</template>
+            </p>
+          </div>
         </div>
-        <button class="close-btn" @click="$emit('close')" aria-label="Close">×</button>
+        <button class="close-btn" @click="$emit('close')" aria-label="Close">
+          <X :size="16" />
+        </button>
       </div>
 
       <div class="modal-body">
-        <!-- Quick Actions -->
         <div class="quick-actions">
-          <button type="button" class="quick-btn" @click="applyDefaultPlan">
-            ↻ Use Default Schedule
+          <button type="button" class="btn-secondary quick-btn" @click="applyDefaultPlan">
+            <RotateCcw :size="13" /> Default
           </button>
-          <button type="button" class="quick-btn" :disabled="isCopying" @click="copyLastWeek">
-            {{ isCopying ? 'Copying...' : '📋 Copy Last Week' }}
+          <button type="button" class="btn-secondary quick-btn" :disabled="isCopying" @click="copyLastWeek">
+            <Copy :size="13" /> {{ isCopying ? 'Copying...' : 'Copy Last Week' }}
           </button>
           <button
             v-if="tracker.mode === 'count' && tracker.direction === 'at_most'"
             type="button"
-            class="quick-btn highlight"
+            class="btn-secondary quick-btn highlight"
             @click="stepDownHighestDay"
           >
-            📉 Step Down (-{{ tracker.step || 1 }})
+            <TrendingDown :size="13" /> Step Down (-{{ tracker.step || 1 }})
           </button>
         </div>
 
         <p v-if="helperMessage" class="helper-msg">{{ helperMessage }}</p>
 
-        <!-- 7-Day Planner Rows -->
         <div class="days-list">
           <div v-for="d in draftDays" :key="d.id" class="plan-row" :class="{ off: d.isOffDay }">
             <div class="row-day">
@@ -186,7 +191,7 @@ const handleSave = () => {
                     :disabled="d.isOffDay || d.plannedTarget <= 0"
                     @click="d.plannedTarget = Math.max(0, Math.round((d.plannedTarget - (tracker.step || 1)) * 100) / 100)"
                   >
-                    −
+                    <Minus :size="13" />
                   </button>
                   <input
                     v-model.number="d.plannedTarget"
@@ -202,7 +207,7 @@ const handleSave = () => {
                     :disabled="d.isOffDay"
                     @click="d.plannedTarget = Math.round((Number(d.plannedTarget || 0) + (tracker.step || 1)) * 100) / 100"
                   >
-                    +
+                    <Plus :size="13" />
                   </button>
                   <span class="unit-lbl">{{ formatUnit(d.plannedTarget, tracker) }}</span>
                 </div>
@@ -213,13 +218,13 @@ const handleSave = () => {
                   v-model="d.plannedActivity"
                   type="text"
                   :disabled="d.isOffDay"
-                  placeholder="Planned activity..."
+                  placeholder="Planned session..."
                   class="text-input"
                 />
               </template>
 
               <template v-else>
-                <span class="binary-lbl">{{ d.isOffDay ? 'Scheduled Off Day' : 'Active Habit Day' }}</span>
+                <span class="binary-lbl">{{ d.isOffDay ? 'Off Day' : 'Active' }}</span>
               </template>
             </div>
 
@@ -233,8 +238,8 @@ const handleSave = () => {
 
       <div class="modal-footer">
         <button class="btn-secondary" @click="$emit('close')">Cancel</button>
-        <button class="btn-primary" :style="{ backgroundColor: tracker.color }" @click="handleSave">
-          Save Weekly Plan
+        <button class="btn-primary save-accent" :style="{ backgroundColor: tracker.color }" @click="handleSave">
+          Save Plan
         </button>
       </div>
     </div>
@@ -245,8 +250,7 @@ const handleSave = () => {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(9, 14, 26, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.72);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -256,31 +260,48 @@ const handleSave = () => {
 
 .modal {
   width: 100%;
-  max-width: 580px;
+  max-width: 560px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  background: var(--surface-solid);
-  border: 1px solid var(--glass-border-strong);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
   overflow: hidden;
 }
 
 .modal-header {
-  padding: 18px 22px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--plan-accent) 14%, var(--surface-raised));
+  color: var(--plan-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .modal-header h2 {
-  font-size: 1.25rem;
+  font-size: 1.15rem;
 }
 
 .header-sub {
-  font-size: 0.88rem;
-  color: var(--text-secondary);
-  margin-top: 3px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
 }
 
 .header-sub strong {
@@ -288,50 +309,43 @@ const handleSave = () => {
 }
 
 .close-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--surface-subtle);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
   color: var(--text-secondary);
-  font-size: 1.3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .modal-body {
-  padding: 18px 22px;
+  padding: 16px 20px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .quick-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .quick-btn {
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-color);
-  color: var(--text-primary);
-  padding: 7px 12px;
-  border-radius: 99px;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.quick-btn:hover:not(:disabled) {
-  border-color: var(--plan-accent);
-  background: var(--surface-hover);
+  font-size: 0.78rem;
+  padding: 6px 10px;
 }
 
 .quick-btn.highlight {
-  border-color: color-mix(in srgb, var(--plan-accent) 50%, transparent);
+  border-color: color-mix(in srgb, var(--plan-accent) 55%, var(--border-color));
   color: var(--plan-accent);
 }
 
 .helper-msg {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--accent-primary);
   font-weight: 600;
 }
@@ -339,37 +353,29 @@ const handleSave = () => {
 .days-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .plan-row {
   display: grid;
-  grid-template-columns: 110px 1fr auto;
+  grid-template-columns: 105px 1fr auto;
   align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
 }
 
-.plan-row.off {
-  opacity: 0.55;
-}
+.plan-row.off { opacity: 0.5; }
 
 .row-day {
   display: flex;
   flex-direction: column;
 }
 
-.row-day strong {
-  font-size: 0.9rem;
-}
-
-.row-day span {
-  font-size: 0.74rem;
-  color: var(--text-muted);
-}
+.row-day strong { font-size: 0.86rem; }
+.row-day span { font-size: 0.72rem; color: var(--text-muted); }
 
 .mini-stepper {
   display: flex;
@@ -378,43 +384,46 @@ const handleSave = () => {
 }
 
 .s-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  background: var(--surface-solid);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-card);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .num-input {
-  width: 68px;
+  width: 64px;
   text-align: center;
-  padding: 6px;
+  padding: 5px;
   background: var(--surface-input);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--text-primary);
   font-weight: 700;
 }
 
 .unit-lbl {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--text-secondary);
 }
 
 .text-input {
   width: 100%;
-  padding: 7px 10px;
+  padding: 6px 10px;
   background: var(--surface-input);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   color: var(--text-primary);
   font-family: inherit;
+  font-size: 0.88rem;
 }
 
 .binary-lbl {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: var(--text-secondary);
 }
 
@@ -422,17 +431,21 @@ const handleSave = () => {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--text-secondary);
   cursor: pointer;
 }
 
 .modal-footer {
-  padding: 16px 22px;
+  padding: 14px 20px;
   border-top: 1px solid var(--border-color);
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
+}
+
+.save-accent {
+  color: #090b0d;
 }
 
 @media (max-width: 540px) {

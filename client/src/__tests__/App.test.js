@@ -56,6 +56,22 @@ describe('App.vue', () => {
         expect(localStorage.getItem('track_star_user')).toBeNull();
     });
 
+    it('renders public routes like About and Legal even when signed out', async () => {
+        const wrapper = mount(App, {
+            global: {
+                mocks: { $route: { path: '/about', meta: { public: true } } },
+                stubs: {
+                    'router-link': { template: '<a><slot /></a>' },
+                    'router-view': { template: '<div class="public-view-stub">About Page</div>' }
+                }
+            }
+        });
+        await flushPromises();
+
+        expect(wrapper.find('.public-view-stub').exists()).toBe(true);
+        expect(wrapper.find('.landing-page').exists()).toBe(false);
+    });
+
     it('reloads page and clears user on 401 response when authenticated', async () => {
         const originalLocation = window.location;
         delete window.location;

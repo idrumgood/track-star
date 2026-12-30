@@ -10,6 +10,19 @@ import {
     signOut,
     updateProfile
 } from 'firebase/auth';
+import {
+    Activity,
+    BarChart3,
+    Calendar,
+    CheckSquare,
+    LogOut,
+    Moon,
+    Settings,
+    SlidersHorizontal,
+    Sun,
+    Target,
+    TrendingDown
+} from 'lucide-vue-next';
 import ToastHost from './components/ToastHost.vue';
 import { useTheme } from './composables/useTheme';
 import { useTrackers } from './composables/useTrackers';
@@ -52,7 +65,7 @@ const handleThemeToggle = async () => {
                 body: JSON.stringify({ settings: { theme: theme.value } })
             });
         } catch {
-            // Local preference still persists
+            // Local preference persists
         }
     }
 };
@@ -131,150 +144,161 @@ const logout = async () => {
 <template>
   <header class="app-header">
     <router-link to="/" class="brand">
-      <img src="/logo.svg" alt="Track Star Logo" class="logo-img" />
-      <div class="logo-text">Track Star</div>
+      <span class="brand-mark">
+        <Activity :size="18" :stroke-width="2.4" />
+      </span>
+      <span class="logo-text">TRACK STAR</span>
     </router-link>
 
     <nav v-if="user" class="main-nav">
-      <router-link to="/" class="nav-item" exact-active-class="active">Today</router-link>
+      <router-link to="/" class="nav-item" exact-active-class="active">
+        <CheckSquare :size="15" />
+        <span>Today</span>
+      </router-link>
       <router-link
         to="/plan"
         class="nav-item"
         :class="{ active: $route.path === '/plan' || $route.path.startsWith('/tracker/') }"
       >
-        Weekly Plan
+        <Calendar :size="15" />
+        <span>Weekly Plan</span>
       </router-link>
-      <router-link to="/stats" class="nav-item" active-class="active">Stats</router-link>
-      <router-link to="/settings" class="nav-item" active-class="active">Settings</router-link>
+      <router-link to="/stats" class="nav-item" active-class="active">
+        <BarChart3 :size="15" />
+        <span>Stats</span>
+      </router-link>
+      <router-link to="/settings" class="nav-item" active-class="active">
+        <Settings :size="15" />
+        <span>Settings</span>
+      </router-link>
     </nav>
 
     <div class="user-controls">
       <button
-        class="theme-toggle-btn"
+        class="icon-btn"
         @click="handleThemeToggle"
         :title="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
         aria-label="Toggle theme"
       >
-        {{ theme === 'dark' ? '☀️' : '🌙' }}
+        <Sun v-if="theme === 'dark'" :size="16" />
+        <Moon v-else :size="16" />
       </button>
 
       <div v-if="user" class="user-info">
         <img v-if="user.picture" :src="user.picture" class="user-avatar" alt="Avatar" />
         <span class="user-name">{{ user.name || user.email }}</span>
-        <button class="auth-btn" @click="logout">Logout</button>
+        <button class="icon-btn" @click="logout" title="Log out" aria-label="Log out">
+          <LogOut :size="15" />
+        </button>
       </div>
       <div v-else-if="!isLoading" class="auth-options">
-        <button class="auth-btn" @click="isSignUp = !isSignUp">
-          {{ isSignUp ? 'Switch to Login' : 'Sign Up' }}
+        <button class="btn-secondary" @click="isSignUp = !isSignUp">
+          {{ isSignUp ? 'Sign In' : 'Sign Up' }}
         </button>
       </div>
     </div>
   </header>
 
-  <main>
+  <main class="app-main">
     <div v-if="isLoading" class="loading-screen">
       <div class="loader"></div>
-      <p>Initializing Session...</p>
+      <span class="micro-label">INITIALIZING SESSION</span>
     </div>
 
-    <div v-else-if="!user" class="landing-page">
-      <section class="hero-section glass-panel">
-        <div class="hero-content">
-          <span class="hero-eyebrow">Plan your week. Log your day. See real progress.</span>
-          <h1 class="hero-title">Master <span class="text-gradient">Any Habit</span></h1>
-          <p class="hero-subtitle">
-            Whether you’re cutting back on drinks, planning weekly workouts, reading more pages, or building a daily routine — Track Star adapts to every goal you care about.
-          </p>
-
-          <div class="auth-form-container glass-panel">
-            <h2 class="form-title">{{ isSignUp ? 'Create Account' : 'Welcome Back' }}</h2>
-            <form @submit.prevent="handleEmailAuth" class="auth-form">
-              <div v-if="isSignUp" class="form-group">
-                <label>Name</label>
-                <input v-model="displayName" type="text" placeholder="Your Name" required />
-              </div>
-              <div class="form-group">
-                <label>Email</label>
-                <input v-model="email" type="email" placeholder="email@example.com" required />
-              </div>
-              <div class="form-group">
-                <label>Password</label>
-                <input v-model="password" type="password" placeholder="••••••••" required />
-              </div>
-              <div v-if="authError" class="auth-error">{{ authError }}</div>
-              <button type="submit" class="auth-submit-btn">
-                {{ isSignUp ? 'Sign Up' : 'Sign In' }}
-              </button>
-            </form>
-
-            <div class="auth-divider"><span>OR</span></div>
-
-            <button class="google-signin-btn" @click="handleGoogleSignIn">
-              <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" />
-              Sign in with Google
-            </button>
-
-            <p class="auth-toggle">
-              {{ isSignUp ? 'Already have an account?' : "Don't have an account?" }}
-              <a href="#" @click.prevent="isSignUp = !isSignUp">
-                {{ isSignUp ? 'Login' : 'Sign Up' }}
-              </a>
-            </p>
-          </div>
-        </div>
-
-        <div class="hero-visual">
-          <img src="/hero.png" alt="Track Star Preview" class="hero-img" />
-          <div class="hero-pills">
-            <span class="hero-pill">🍷 Mindful Drinking</span>
-            <span class="hero-pill">🏋️ Workouts</span>
-            <span class="hero-pill">📚 Reading</span>
-            <span class="hero-pill">💧 Hydration</span>
-            <span class="hero-pill">🧘 Meditation</span>
-          </div>
-        </div>
-      </section>
-
-      <section class="features-section">
-        <h2 class="section-title">Built for Real-Life Habits</h2>
-        <div class="features-grid">
-          <div class="feature-card glass-panel">
-            <div class="feature-icon">🎯</div>
-            <h3>Build or Cut Back</h3>
-            <p>Track numeric limits (like mindful drinking), daily targets (pages, water), named workouts, or simple yes/no habits — all in one place.</p>
-          </div>
-          <div class="feature-card glass-panel">
-            <div class="feature-icon">📅</div>
-            <h3>Plan Your Week Ahead</h3>
-            <p>Set realistic daily targets every Monday, copy last week, or step down gradually with zero guilt.</p>
-          </div>
-          <div class="feature-card glass-panel">
-            <div class="feature-icon">✨</div>
-            <h3>Kind Motivational Blips</h3>
-            <p>Check in across all your trackers in seconds and get encouraging, data-backed nudges that celebrate consistency over perfection.</p>
-          </div>
-          <div class="feature-card glass-panel">
-            <div class="feature-icon">📈</div>
-            <h3>See Trends Over Time</h3>
-            <p>Watch weekly averages drop or streaks climb with planned-vs-actual charts, day-of-week patterns, and yearly heatmaps.</p>
-          </div>
-        </div>
-      </section>
-    </div>
-
-    <router-view v-else v-slot="{ Component }">
+    <router-view v-else-if="user || $route?.meta?.public" v-slot="{ Component }">
       <component :is="Component" :user="user" @profile-updated="handleProfileUpdated" />
     </router-view>
+
+    <div v-else class="landing-page">
+      <section class="hero-grid">
+        <div class="hero-copy">
+          <span class="micro-label accent-kicker">WEEKLY HABIT TELEMETRY</span>
+          <h1 class="hero-title">Master Any Habit.<br />One Week at a Time.</h1>
+          <p class="hero-subtitle">
+            Plan daily targets on Monday, log honestly in seconds, and track real progress across workouts, mindful drinking, reading, hydration, or any custom routine.
+          </p>
+
+          <div class="feature-matrix">
+            <div class="feature-item">
+              <div class="feature-icon"><TrendingDown :size="18" /></div>
+              <div>
+                <h3>Build or Cut Back</h3>
+                <p>Track daily limits (drinks, screen time), numeric targets (pages, glasses), named workouts, or yes/no habits.</p>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon"><Calendar :size="18" /></div>
+              <div>
+                <h3>Weekly Planning Ritual</h3>
+                <p>Set realistic daily numbers each week, copy last week, or step down gradually with zero clutter.</p>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon"><Target :size="18" /></div>
+              <div>
+                <h3>One-Tap Daily Check-Ins</h3>
+                <p>Log across every active tracker from one flat Today view with grounded, data-backed feedback.</p>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon"><SlidersHorizontal :size="18" /></div>
+              <div>
+                <h3>Clear Trend Analytics</h3>
+                <p>Planned vs. actual weekly bars, baseline comparisons, day-of-week patterns, and yearly heatmaps.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-panel flat-card">
+          <span class="micro-label">{{ isSignUp ? 'NEW ACCOUNT' : 'MEMBER ACCESS' }}</span>
+          <h2 class="form-title">{{ isSignUp ? 'Create your account' : 'Sign in to Track Star' }}</h2>
+
+          <form @submit.prevent="handleEmailAuth" class="auth-form">
+            <div v-if="isSignUp" class="form-group">
+              <label>Name</label>
+              <input v-model="displayName" type="text" placeholder="Your name" required />
+            </div>
+            <div class="form-group">
+              <label>Email</label>
+              <input v-model="email" type="email" placeholder="you@example.com" required />
+            </div>
+            <div class="form-group">
+              <label>Password</label>
+              <input v-model="password" type="password" placeholder="••••••••" required />
+            </div>
+            <div v-if="authError" class="auth-error">{{ authError }}</div>
+            <button type="submit" class="btn-primary auth-submit-btn">
+              {{ isSignUp ? 'Create Account' : 'Sign In' }}
+            </button>
+          </form>
+
+          <div class="auth-divider"><span>OR</span></div>
+
+          <button class="google-signin-btn" @click="handleGoogleSignIn">
+            <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" />
+            Continue with Google
+          </button>
+
+          <p class="auth-toggle">
+            {{ isSignUp ? 'Already have an account?' : "Don't have an account?" }}
+            <a href="#" @click.prevent="isSignUp = !isSignUp">
+              {{ isSignUp ? 'Sign in' : 'Sign up' }}
+            </a>
+          </p>
+        </div>
+      </section>
+    </div>
   </main>
 
   <ToastHost />
 
-  <footer>
+  <footer class="app-footer">
     <div class="footer-content">
-      <p>&copy; {{ new Date().getFullYear() }} Bryan Dunk</p>
+      <span>&copy; {{ new Date().getFullYear() }} Bryan Dunk</span>
       <div class="footer-links">
         <router-link to="/about" class="footer-link">About</router-link>
-        <span class="divider">•</span>
+        <span class="divider">·</span>
         <router-link to="/legal" class="footer-link">Legal</router-link>
       </div>
     </div>
@@ -286,49 +310,60 @@ const logout = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-bottom: var(--spacing-md);
+  padding: var(--space-4) 0;
   border-bottom: 1px solid var(--border-color);
-  margin-bottom: var(--spacing-lg);
-  gap: var(--spacing-md);
+  margin-bottom: var(--space-6);
+  gap: var(--space-4);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-decoration: none;
 }
 
-.logo-img {
-  width: 42px;
-  height: 42px;
-  filter: drop-shadow(0 0 8px var(--accent-glow));
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-primary);
+  color: #090b0d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-theme="light"] .brand-mark {
+  color: #ffffff;
 }
 
 .logo-text {
-  font-size: 1.75rem;
+  font-size: 1rem;
   font-weight: 800;
   color: var(--text-primary);
-  letter-spacing: -0.04em;
+  letter-spacing: 0.08em;
 }
 
 .main-nav {
   display: flex;
   gap: 4px;
-  background: var(--surface-subtle);
+  background: var(--surface-card);
   padding: 4px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
 }
 
 .nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   text-decoration: none;
   color: var(--text-secondary);
-  padding: 8px 16px;
-  border-radius: 11px;
+  padding: 7px 12px;
+  border-radius: var(--radius-xs);
   font-weight: 600;
-  font-size: 0.92rem;
-  transition: all 0.2s ease;
+  font-size: 0.84rem;
   white-space: nowrap;
 }
 
@@ -338,91 +373,71 @@ const logout = async () => {
 }
 
 .nav-item.active {
-  color: var(--accent-primary);
-  background: rgba(16, 185, 129, 0.14);
+  color: var(--text-primary);
+  background: var(--surface-raised);
+  box-shadow: inset 0 -2px 0 var(--accent-primary);
 }
 
 .user-controls {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
-.theme-toggle-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--surface-subtle);
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
   border: 1px solid var(--border-color);
+  color: var(--text-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1rem;
 }
 
-.theme-toggle-btn:hover {
+.icon-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
   background: var(--surface-hover);
-  transform: rotate(12deg);
 }
 
 .user-info {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .user-avatar {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  border: 2px solid var(--accent-primary);
+  border: 1px solid var(--border-strong);
   object-fit: cover;
 }
 
 .user-name {
   font-weight: 600;
   color: var(--text-secondary);
-  font-size: 0.9rem;
+  font-size: 0.84rem;
 }
 
-.auth-btn {
-  background: var(--surface-subtle);
-  color: var(--text-primary);
-  padding: 7px 14px;
-  border-radius: var(--radius-sm);
-  font-size: 0.88rem;
-  font-weight: 600;
-  border: 1px solid var(--border-color);
+.app-main {
+  flex: 1;
 }
 
-.auth-btn:hover {
-  background: var(--surface-hover);
-}
-
-main {
-  padding-bottom: 84px;
-}
-
-footer {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 12px 0;
-  background: var(--surface-header-bar);
-  backdrop-filter: blur(8px);
+.app-footer {
+  margin-top: var(--space-12);
+  padding: var(--space-5) 0;
   border-top: 1px solid var(--border-color);
-  text-align: center;
-  color: var(--text-secondary);
-  font-size: 0.82rem;
-  z-index: 900;
+  color: var(--text-muted);
+  font-size: 0.8rem;
 }
 
 .footer-content {
   display: flex;
-  justify-content: center;
+  justify-content: space-between;
   align-items: center;
-  gap: 14px;
 }
 
 .footer-links {
@@ -431,114 +446,97 @@ footer {
   gap: 8px;
 }
 
-.divider {
-  color: var(--text-muted);
-}
-
 .footer-link {
-  color: var(--accent-secondary);
+  color: var(--text-secondary);
   text-decoration: none;
   font-weight: 600;
 }
 
 .footer-link:hover {
-  color: var(--accent-primary);
-  text-decoration: underline;
+  color: var(--text-primary);
 }
 
 /* Landing Page */
 .landing-page {
-  display: flex;
-  flex-direction: column;
-  gap: 72px;
-  padding: var(--spacing-lg) 0;
+  padding: var(--space-6) 0;
 }
 
-.hero-section {
+.hero-grid {
   display: grid;
-  grid-template-columns: 1.05fr 0.95fr;
-  align-items: center;
-  gap: var(--spacing-xl);
-  padding: var(--spacing-xl);
-  border-radius: var(--radius-lg);
+  grid-template-columns: 1.25fr 0.85fr;
+  gap: var(--space-8);
+  align-items: start;
 }
 
-.hero-content {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.hero-eyebrow {
-  font-size: 0.85rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+.accent-kicker {
   color: var(--accent-primary);
 }
 
 .hero-title {
-  font-size: 3.6rem;
+  font-size: 3.1rem;
   font-weight: 800;
-  line-height: 1.08;
-}
-
-.text-gradient {
-  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary), var(--accent-warning));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  line-height: 1.06;
+  margin-top: var(--space-3);
+  letter-spacing: -0.035em;
 }
 
 .hero-subtitle {
-  font-size: 1.15rem;
+  font-size: 1.02rem;
   color: var(--text-secondary);
-  max-width: 520px;
+  margin-top: var(--space-4);
+  max-width: 540px;
+  line-height: 1.55;
 }
 
-.hero-visual {
+.feature-matrix {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--border-color);
+}
+
+.feature-item {
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: flex-start;
+  gap: 12px;
 }
 
-.hero-img {
-  width: 100%;
-  height: auto;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-}
-
-.hero-pills {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.hero-pill {
-  font-size: 0.82rem;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: 99px;
-  background: var(--surface-subtle);
+.feature-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
   border: 1px solid var(--border-color);
-  color: var(--text-primary);
+  color: var(--accent-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.auth-form-container {
-  padding: 20px;
-  width: 100%;
-  max-width: 400px;
-  margin-top: 8px;
+.feature-item h3 {
+  font-size: 0.94rem;
+  margin-bottom: 3px;
+}
+
+.feature-item p {
+  font-size: 0.83rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.auth-panel {
+  padding: var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-4);
 }
 
 .form-title {
   font-size: 1.35rem;
-  text-align: center;
+  margin-top: -6px;
 }
 
 .auth-form {
@@ -550,11 +548,11 @@ footer {
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
 }
 
 .form-group label {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -566,7 +564,7 @@ footer {
   padding: 10px 12px;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 0.92rem;
 }
 
 .form-group input:focus {
@@ -575,24 +573,18 @@ footer {
 }
 
 .auth-submit-btn {
-  background: var(--accent-primary);
-  color: #ffffff;
+  width: 100%;
   padding: 11px;
-  border-radius: var(--radius-sm);
-  font-weight: 700;
-  font-size: 0.95rem;
-}
-
-.auth-submit-btn:hover {
-  filter: brightness(1.08);
+  margin-top: 4px;
 }
 
 .auth-divider {
   display: flex;
   align-items: center;
   color: var(--text-muted);
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .auth-divider::before,
@@ -611,80 +603,44 @@ footer {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  background: #ffffff;
-  color: #1f2937;
+  background: var(--surface-raised);
+  color: var(--text-primary);
   padding: 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border-color);
   font-weight: 600;
-  font-size: 0.92rem;
-}
-
-.google-signin-btn img {
-  width: 18px;
-  height: 18px;
+  font-size: 0.88rem;
 }
 
 .google-signin-btn:hover {
-  background: #f9fafb;
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.google-signin-btn img {
+  width: 16px;
+  height: 16px;
 }
 
 .auth-error {
   color: var(--accent-danger);
-  font-size: 0.84rem;
-  background: rgba(244, 63, 94, 0.1);
-  padding: 8px 12px;
-  border-radius: 6px;
-  border-left: 3px solid var(--accent-danger);
+  font-size: 0.82rem;
+  background: rgba(239, 68, 68, 0.1);
+  padding: 8px 10px;
+  border-radius: var(--radius-xs);
+  border-left: 2px solid var(--accent-danger);
 }
 
 .auth-toggle {
   text-align: center;
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   color: var(--text-secondary);
 }
 
 .auth-toggle a {
-  color: var(--accent-secondary);
-  font-weight: 600;
+  color: var(--accent-primary);
+  font-weight: 700;
   text-decoration: none;
-}
-
-.features-section {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
-
-.section-title {
-  font-size: 2.2rem;
-  text-align: center;
-}
-
-.features-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 20px;
-}
-
-.feature-card {
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.feature-icon {
-  font-size: 2.1rem;
-}
-
-.feature-card h3 {
-  font-size: 1.25rem;
-}
-
-.feature-card p {
-  color: var(--text-secondary);
-  font-size: 0.94rem;
 }
 
 .loading-screen {
@@ -692,17 +648,17 @@ footer {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 50vh;
-  gap: 16px;
+  height: 45vh;
+  gap: 14px;
 }
 
 .loader {
-  width: 44px;
-  height: 44px;
-  border: 4px solid var(--border-color);
-  border-top: 4px solid var(--accent-primary);
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--border-strong);
+  border-top-color: var(--accent-primary);
   border-radius: 50%;
-  animation: spin 0.9s linear infinite;
+  animation: spin 0.75s linear infinite;
 }
 
 @keyframes spin {
@@ -712,29 +668,29 @@ footer {
 @media (max-width: 900px) {
   .app-header {
     flex-wrap: wrap;
+  }
+
+  .main-nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .nav-item {
+    flex: 1;
     justify-content: center;
   }
 
-  .hero-section {
+  .hero-grid {
     grid-template-columns: 1fr;
-    padding: 24px;
   }
 
   .hero-title {
-    font-size: 2.6rem;
+    font-size: 2.3rem;
   }
 
-  .auth-form-container {
-    max-width: 100%;
-  }
-
-  main {
-    padding-bottom: 16px;
-  }
-
-  footer {
-    position: static;
-    margin-top: 32px;
+  .feature-matrix {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -743,9 +699,8 @@ footer {
     display: none;
   }
 
-  .nav-item {
-    padding: 7px 11px;
-    font-size: 0.84rem;
+  .nav-item span {
+    font-size: 0.78rem;
   }
 }
 </style>

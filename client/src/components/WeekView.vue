@@ -1,10 +1,20 @@
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import {
+    AlertCircle,
+    Calendar,
+    ChevronLeft,
+    ChevronRight,
+    Plus,
+    SlidersHorizontal,
+    Target
+} from 'lucide-vue-next';
 import DayCard from './DayCard.vue';
 import EditDayModal from './EditDayModal.vue';
 import PlanWeekModal from './PlanWeekModal.vue';
 import TrackerFormModal from './TrackerFormModal.vue';
+import TrackerIcon from './TrackerIcon.vue';
 import { apiFetch } from '../utils/api';
 import { getLocalTodayId } from '../utils/dateHelpers';
 import { formatUnit } from '../utils/trackerTemplates';
@@ -132,7 +142,7 @@ const isFutureWeek = computed(() => {
 const weeklyStats = computed(() => {
     const t = selectedTracker.value;
     if (!t || !weekDays.value.length) {
-        return { label: '', percent: 0, completedCount: 0, totalCount: 0 };
+        return { percent: 0, completedCount: 0, totalCount: 0 };
     }
 
     const trackable = weekDays.value.filter(d => !d.isOffDay);
@@ -148,17 +158,9 @@ const weeklyStats = computed(() => {
             ? (trackable.length ? Math.round((onTarget / trackable.length) * 100) : 0)
             : (planned > 0 ? Math.min(100, Math.round((actual / planned) * 100)) : 0);
 
-        return {
-            planned,
-            actual,
-            zeroDays,
-            onTarget,
-            totalCount: trackable.length,
-            percent: pct
-        };
+        return { planned, actual, zeroDays, onTarget, totalCount: trackable.length, percent: pct };
     }
 
-    // activity or binary
     const completed = weekDays.value.filter(d => {
         if (d.status === 'completed') return true;
         if (d.isOffDay) return d.id <= todayId.value;
@@ -166,11 +168,7 @@ const weeklyStats = computed(() => {
     }).length;
 
     const percent = weekDays.value.length ? Math.round((completed / weekDays.value.length) * 100) : 0;
-    return {
-        completedCount: completed,
-        totalCount: weekDays.value.length,
-        percent
-    };
+    return { completedCount: completed, totalCount: weekDays.value.length, percent };
 });
 
 const weeklyInsight = computed(() =>
@@ -203,7 +201,6 @@ const persistDayUpdate = async (dayId, payload, { emitBlip = false } = {}) => {
             if (blip) showBlip(blip, { color: tracker.color });
         }
 
-        // Refresh tracker suggestions if activity tracker got a new custom activity
         if (tracker.mode === 'activity' && payload.plannedActivity && !(tracker.suggestions || []).includes(payload.plannedActivity)) {
             loadTrackers({ includeArchived: true, force: true });
         }
@@ -223,7 +220,7 @@ const handleToggleComplete = async (dayId) => {
         ? (day.id < todayId.value ? 'skipped' : 'pending')
         : 'completed';
 
-    day.status = nextStatus; // optimistic
+    day.status = nextStatus;
     await persistDayUpdate(dayId, { status: nextStatus }, { emitBlip: nextStatus === 'completed' });
 };
 
@@ -254,9 +251,9 @@ const handleBatchPlanWeek = async (daysPayload) => {
             updatedWeek.forEach(d => invalidateMonthCache(props.user.id, tracker.id, d.id));
             showBlip(
                 {
-                    icon: '🗓️',
-                    title: 'Week Planned!',
-                    message: `Your ${tracker.name} schedule for ${weekDateRange.value} is locked in.`,
+                    icon: 'calendar',
+                    title: 'Week Planned',
+                    message: `${tracker.name} schedule saved for ${weekDateRange.value}.`,
                     tone: 'win'
                 },
                 { color: tracker.color }
@@ -296,120 +293,127 @@ const handleSaveTracker = async (payload) => {
 
 <template>
   <div class="week-view" :style="selectedTracker ? { '--tracker-accent': selectedTracker.color } : {}">
-    <!-- Tracker Switcher Bar -->
+    <!-- Flat Tracker Switcher -->
     <div class="switcher-bar">
-      <div class="tracker-pills">
+      <div class="tracker-tabs">
         <button
           v-for="t in activeTrackers"
           :key="t.id"
-          class="tracker-pill"
+          class="tracker-tab"
           :class="{ active: selectedTracker?.id === t.id }"
-          :style="{ '--pill-accent': t.color }"
+          :style="{ '--tab-accent': t.color }"
           @click="selectTracker(t.id)"
         >
-          <span class="pill-dot"></span>
-          <span>{{ t.icon }}</span>
+          <span class="tab-dot"></span>
+          <TrackerIcon :name="t.icon" :size="14" />
           <span>{{ t.name }}</span>
         </button>
 
-        <button class="tracker-pill add-pill" @click="openCreateTrackerModal">
-          + New Tracker
+        <button class="tracker-tab add-tab" @click="openCreateTrackerModal">
+          <Plus :size="14" />
+          <span>New Tracker</span>
         </button>
       </div>
     </div>
 
-    <!-- Empty State (no trackers yet) -->
-    <div v-if="!isLoading && !selectedTracker" class="empty-panel glass-panel">
-      <div class="empty-emoji">🎯</div>
+    <!-- Empty State -->
+    <div v-if="!isLoading && !selectedTracker" class="empty-panel flat-card">
+      <Target :size="28" class="muted-icon" />
       <h2>No trackers yet</h2>
       <p>Create your first tracker to start planning your week.</p>
-      <button class="btn-primary" @click="openCreateTrackerModal">+ Create Your First Tracker</button>
+      <button class="btn-primary" @click="openCreateTrackerModal">
+        <Plus :size="15" /> Create Tracker
+      </button>
     </div>
 
     <template v-else-if="selectedTracker">
       <!-- Weekly Header -->
-      <header class="header glass-panel">
-        <div class="header-content">
-          <div class="title-group">
-            <span class="header-emoji">{{ selectedTracker.icon }}</span>
+      <header class="week-header flat-card">
+        <div class="header-top">
+          <div class="title-wrap">
+            <span class="icon-badge">
+              <TrackerIcon :name="selectedTracker.icon" :size="20" />
+            </span>
             <div>
               <div class="title-line">
                 <h1>{{ selectedTracker.name }}</h1>
-                <span v-if="!isLoading && weekDateRange" class="date-range mono">{{ weekDateRange }}</span>
+                <span v-if="!isLoading && weekDateRange" class="range-tag mono">{{ weekDateRange }}</span>
+                <span v-if="isPastWeek" class="micro-label">PAST</span>
+                <span v-else-if="isFutureWeek" class="micro-label accent-lbl">UPCOMING</span>
               </div>
-              <span class="week-status-tag" v-if="isPastWeek">Past Week</span>
-              <span class="week-status-tag future" v-else-if="isFutureWeek">Upcoming Week</span>
+              <div v-if="!isLoading && weeklyInsight" class="insight-inline">
+                <TrackerIcon :name="weeklyInsight.icon" :size="14" class="insight-ico" />
+                <strong>{{ weeklyInsight.headline }}</strong>
+                <span class="insight-sep">·</span>
+                <span class="insight-detail">{{ weeklyInsight.detail }}</span>
+              </div>
             </div>
           </div>
 
-          <div class="header-stats" v-if="!isLoading">
+          <div class="kpi-block" v-if="!isLoading">
             <template v-if="selectedTracker.mode === 'count'">
-              <div class="kpi-pill mono">
+              <span class="micro-label">WEEKLY TOTAL</span>
+              <div class="kpi-num mono">
                 <strong class="accent-val">{{ weeklyStats.actual }}</strong>
-                <span>/ {{ weeklyStats.planned }} {{ formatUnit(weeklyStats.planned, selectedTracker) }}</span>
+                <span class="kpi-denom">/ {{ weeklyStats.planned }} {{ formatUnit(weeklyStats.planned, selectedTracker) }}</span>
               </div>
-              <span v-if="selectedTracker.direction === 'at_most'" class="kpi-sub">
-                {{ weeklyStats.zeroDays }} zero-{{ weeklyStats.zeroDays === 1 ? 'day' : 'days' }}
-              </span>
             </template>
             <template v-else>
-              <div class="kpi-pill mono">
+              <span class="micro-label">WEEKLY COMPLETION</span>
+              <div class="kpi-num mono">
                 <strong class="accent-val">{{ weeklyStats.completedCount }}</strong>
-                <span>/ {{ weeklyStats.totalCount }} Completed</span>
+                <span class="kpi-denom">/ {{ weeklyStats.totalCount }} DAYS</span>
               </div>
             </template>
           </div>
         </div>
 
-        <div class="nav-row">
-          <div class="nav-controls">
-            <button class="nav-btn" @click="changeWeek(-1)">← Prev</button>
-            <button class="nav-btn today-btn" @click="goToday">Current Week</button>
-            <button class="nav-btn" @click="changeWeek(1)">Next →</button>
+        <div class="toolbar">
+          <div class="nav-group">
+            <button class="btn-secondary nav-icon-btn" @click="changeWeek(-1)" aria-label="Previous week">
+              <ChevronLeft :size="15" />
+            </button>
+            <button class="btn-secondary" @click="goToday">Current Week</button>
+            <button class="btn-secondary nav-icon-btn" @click="changeWeek(1)" aria-label="Next week">
+              <ChevronRight :size="15" />
+            </button>
           </div>
 
-          <div class="action-controls">
-            <button class="plan-week-btn" @click="isPlanWeekOpen = true">
-              🗓️ Plan Week
+          <div class="action-group">
+            <button class="btn-primary plan-btn" :style="{ backgroundColor: selectedTracker.color }" @click="isPlanWeekOpen = true">
+              <Calendar :size="14" />
+              <span>Plan Week</span>
             </button>
-            <button class="nav-btn" @click="openEditTrackerModal" title="Edit tracker settings">
-              ⚙️ Customize
+            <button class="btn-secondary" @click="openEditTrackerModal">
+              <SlidersHorizontal :size="14" />
+              <span>Customize</span>
             </button>
           </div>
         </div>
 
-        <div class="progress-track">
+        <div class="progress-bar">
           <div class="progress-fill" :style="{ width: weeklyStats.percent + '%' }"></div>
-        </div>
-
-        <!-- Weekly Motivational Insight Banner -->
-        <div v-if="!isLoading && weeklyInsight" class="insight-banner" :class="`tone-${weeklyInsight.tone}`">
-          <span class="insight-icon">{{ weeklyInsight.icon }}</span>
-          <div class="insight-copy">
-            <strong>{{ weeklyInsight.headline }}</strong>
-            <span>{{ weeklyInsight.detail }}</span>
-          </div>
         </div>
       </header>
 
       <!-- Error -->
-      <div v-if="error" class="error-container glass-panel">
-        <div class="error-icon">⚠️</div>
-        <h3>Oops! Something went wrong</h3>
+      <div v-if="error" class="error-container flat-card">
+        <AlertCircle :size="24" class="err-icon" />
+        <h3>Failed to load week</h3>
         <p>{{ error }}</p>
-        <button class="btn-primary" @click="fetchWeek">Try Again</button>
+        <button class="btn-primary" @click="fetchWeek">Retry</button>
       </div>
 
       <!-- Loading Skeletons -->
-      <div v-else-if="isLoading" class="grid-container">
-        <div v-for="n in 7" :key="n" class="glass-panel skeleton-card">
-          <div class="skeleton-header"></div>
-          <div class="skeleton-body"></div>
+      <div v-else-if="isLoading" class="week-strip">
+        <div v-for="n in 7" :key="n" class="flat-card skeleton-day">
+          <div class="skel-bar"></div>
+          <div class="skel-body"></div>
         </div>
       </div>
 
-      <!-- 7 Day Cards -->
-      <div v-else class="grid-container">
+      <!-- 7-Day Performance Strip -->
+      <div v-else class="week-strip">
         <DayCard
           v-for="day in weekDays"
           :key="day.id"
@@ -454,295 +458,263 @@ const handleSaveTracker = async (payload) => {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
+  gap: var(--space-4);
 }
 
 .switcher-bar {
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
 }
 
-.tracker-pills {
+.tracker-tabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: fit-content;
 }
 
-.tracker-pill {
+.tracker-tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 14px;
-  border-radius: 99px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
   background: var(--surface-card);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.84rem;
   white-space: nowrap;
 }
 
-.tracker-pill:hover {
+.tracker-tab:hover {
   color: var(--text-primary);
-  border-color: var(--pill-accent, var(--accent-primary));
+  border-color: var(--border-strong);
 }
 
-.tracker-pill.active {
+.tracker-tab.active {
   color: var(--text-primary);
-  border-color: var(--pill-accent);
-  background: color-mix(in srgb, var(--pill-accent) 16%, var(--surface-solid));
+  background: var(--surface-raised);
+  border-color: var(--tab-accent);
 }
 
-.pill-dot {
-  width: 8px;
-  height: 8px;
+.tab-dot {
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--pill-accent);
+  background: var(--tab-accent);
 }
 
-.add-pill {
+.add-tab {
   border-style: dashed;
-  color: var(--accent-primary);
+  color: var(--text-secondary);
 }
 
-.header {
-  padding: 20px 24px;
+.week-header {
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  border-top: 3px solid var(--tracker-accent, var(--accent-primary));
+  gap: var(--space-4);
+  border-left: 3px solid var(--tracker-accent, var(--accent-primary));
 }
 
-.header-content {
+.header-top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: var(--space-4);
 }
 
-.title-group {
+.title-wrap {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
 }
 
-.header-emoji {
-  font-size: 2.2rem;
-  line-height: 1;
+.icon-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tracker-accent) 14%, var(--surface-raised));
+  color: var(--tracker-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .title-line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
 
-.header h1 {
-  font-size: 1.7rem;
+.week-header h1 {
+  font-size: 1.45rem;
 }
 
-.date-range {
-  font-size: 0.85rem;
+.range-tag {
+  font-size: 0.78rem;
+  font-weight: 600;
   color: var(--text-secondary);
-  background: var(--surface-subtle);
-  padding: 2px 9px;
-  border-radius: 6px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
 }
 
-.week-status-tag {
-  display: inline-block;
-  margin-top: 2px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-}
-
-.week-status-tag.future {
+.accent-lbl {
   color: var(--accent-secondary);
 }
 
-.header-stats {
+.insight-inline {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.kpi-pill {
-  font-size: 1.05rem;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  font-size: 0.82rem;
   color: var(--text-secondary);
 }
 
-.accent-val {
-  color: var(--tracker-accent, var(--accent-primary));
-  font-size: 1.4rem;
+.insight-ico {
+  color: var(--tracker-accent);
+  flex-shrink: 0;
 }
 
-.kpi-sub {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
+.insight-inline strong {
+  color: var(--text-primary);
   font-weight: 600;
 }
 
-.nav-row {
+.insight-sep {
+  color: var(--text-muted);
+}
+
+.kpi-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.kpi-num {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.accent-val {
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: var(--tracker-accent);
+}
+
+.kpi-denom {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.toolbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  padding-top: 12px;
+  padding-top: var(--space-3);
   border-top: 1px solid var(--border-color);
 }
 
-.nav-controls,
-.action-controls {
+.nav-group,
+.action-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
-.nav-btn {
-  background: var(--surface-subtle);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  padding: 7px 12px;
-  border-radius: var(--radius-sm);
-  font-weight: 600;
-  font-size: 0.86rem;
+.nav-icon-btn {
+  padding: 8px 9px;
 }
 
-.nav-btn:hover {
-  background: var(--surface-hover);
+.plan-btn {
+  color: #090b0d;
 }
 
-.today-btn {
-  border-color: color-mix(in srgb, var(--tracker-accent) 40%, transparent);
-  color: var(--tracker-accent);
-}
-
-.plan-week-btn {
-  background: var(--tracker-accent, var(--accent-primary));
-  color: #ffffff;
-  padding: 8px 14px;
-  border-radius: var(--radius-sm);
-  font-weight: 700;
-  font-size: 0.86rem;
-}
-
-.plan-week-btn:hover {
-  filter: brightness(1.08);
-}
-
-.progress-track {
+.progress-bar {
   width: 100%;
-  height: 7px;
-  background: var(--surface-subtle);
-  border-radius: 99px;
+  height: 4px;
+  background: var(--surface-hover);
+  border-radius: 2px;
   overflow: hidden;
 }
 
 .progress-fill {
   height: 100%;
-  background: var(--tracker-accent, var(--accent-primary));
-  border-radius: 99px;
-  transition: width 0.4s ease;
+  background: var(--tracker-accent);
+  transition: width 0.3s ease;
 }
 
-.insight-banner {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  border-left: 3px solid var(--tracker-accent, var(--accent-primary));
-}
-
-.insight-banner.tone-gentle {
-  border-left-color: var(--accent-warning);
-}
-
-.insight-icon {
-  font-size: 1.4rem;
-}
-
-.insight-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.insight-copy strong {
-  font-size: 0.92rem;
-  color: var(--text-primary);
-}
-
-.insight-copy span {
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-
-.grid-container {
+/* 7-Column Performance Strip on Desktop */
+.week-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 1060px) {
+  .week-strip {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .week-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-block {
+    align-items: flex-start;
+  }
 }
 
 .empty-panel,
 .error-container {
-  padding: 48px 24px;
+  padding: 44px 24px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 10px;
+}
+
+.muted-icon {
+  color: var(--text-muted);
+}
+
+.err-icon {
+  color: var(--accent-danger);
+}
+
+.skeleton-day {
+  min-height: 205px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
 
-.empty-emoji,
-.error-icon {
-  font-size: 2.8rem;
+.skel-bar {
+  height: 26px;
+  background: var(--surface-raised);
+  border-radius: 4px;
 }
 
-.skeleton-card {
-  padding: 18px;
-  min-height: 235px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.skeleton-header {
-  height: 54px;
-  background: var(--surface-subtle);
-  border-radius: 8px;
-  animation: pulse 1.4s infinite ease-in-out;
-}
-
-.skeleton-body {
+.skel-body {
   flex: 1;
-  background: var(--surface-subtle);
-  border-radius: 8px;
-  animation: pulse 1.4s infinite ease-in-out 0.2s;
-}
-
-@keyframes pulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 0.7; }
-}
-
-@media (max-width: 600px) {
-  .grid-container {
-    grid-template-columns: 1fr;
-  }
-
-  .header {
-    padding: 16px;
-  }
+  background: var(--surface-raised);
+  border-radius: 4px;
 }
 </style>

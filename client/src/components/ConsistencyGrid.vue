@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next';
 import { getLocalTodayId } from '../utils/dateHelpers';
 import { formatUnit } from '../utils/trackerTemplates';
 
@@ -8,7 +9,7 @@ const props = defineProps({
     year: { type: Number, required: true },
     tracker: {
         type: Object,
-        default: () => ({ mode: 'activity', direction: 'at_least', color: '#10b981', unit: 'units' })
+        default: () => ({ mode: 'activity', direction: 'at_least', color: '#16c784', unit: 'units' })
     }
 });
 
@@ -16,7 +17,7 @@ defineEmits(['year-change']);
 
 const mode = computed(() => props.tracker?.mode || 'activity');
 const direction = computed(() => props.tracker?.direction || 'at_least');
-const accent = computed(() => props.tracker?.color || '#10b981');
+const accent = computed(() => props.tracker?.color || '#16c784');
 
 const gridData = computed(() => {
     if (!props.year) return [];
@@ -80,7 +81,7 @@ const getLevel = (day) => {
         if (d.status === 'partial') return 'level-partial';
         if (d.status === 'skipped') return 'level-skipped';
         if (d.status === 'on_target') {
-            if (direction.value === 'at_most' && d.actualValue === 0) return 'level-4'; // Zero / Dry day!
+            if (direction.value === 'at_most' && d.actualValue === 0) return 'level-4';
             if (direction.value === 'at_least' && Number(d.actualValue) > Number(d.plannedTarget || 0)) return 'level-4';
             return 'level-2';
         }
@@ -120,8 +121,8 @@ const getTooltip = (day) => {
             return `${dateStr}: Not logged (Plan: ${d.plannedTarget ?? 0} ${formatUnit(d.plannedTarget ?? 0, props.tracker)})`;
         }
         const statusLabel = d.status === 'on_target'
-            ? (direction.value === 'at_most' && d.actualValue === 0 ? 'Zero Day' : 'On Target')
-            : d.status === 'over_target' ? 'Over Plan' : 'In Progress';
+            ? (direction.value === 'at_most' && d.actualValue === 0 ? 'Dry Day' : 'On Target')
+            : d.status === 'over_target' ? 'Over Plan' : 'Partial';
         return `${dateStr}: ${d.actualValue} / ${d.plannedTarget ?? 0} ${props.tracker.unit} (${statusLabel})`;
     }
 
@@ -148,14 +149,18 @@ const monthLabels = computed(() => {
 </script>
 
 <template>
-  <div class="consistency-container glass-panel" :style="{ '--grid-accent': accent }">
+  <div class="consistency-container flat-card" :style="{ '--grid-accent': accent }">
     <div class="grid-header">
       <div class="title-nav">
-        <h3>Yearly Consistency Timeline</h3>
+        <h3 class="micro-label">CONSISTENCY TIMELINE</h3>
         <div class="year-nav">
-          <button class="nav-btn-sm" @click="$emit('year-change', -1)">←</button>
+          <button class="nav-btn-sm" @click="$emit('year-change', -1)" aria-label="Previous year">
+            <ChevronLeft :size="14" />
+          </button>
           <span class="year-label mono">{{ year }}</span>
-          <button class="nav-btn-sm" @click="$emit('year-change', 1)">→</button>
+          <button class="nav-btn-sm" @click="$emit('year-change', 1)" aria-label="Next year">
+            <ChevronRight :size="14" />
+          </button>
         </div>
       </div>
 
@@ -165,18 +170,18 @@ const monthLabels = computed(() => {
         <span v-if="mode === 'count' && direction === 'at_most'" class="legend-item">
           <i class="square level-over"></i> Over
         </span>
-        <span v-else class="legend-item"><i class="square level-skipped"></i> Skipped</span>
+        <span v-else class="legend-item"><i class="square level-skipped"></i> Missed</span>
         <span class="legend-item"><i class="square level-2"></i> On Target</span>
         <span class="legend-item">
           <i class="square level-4"></i>
-          {{ mode === 'count' && direction === 'at_most' ? 'Zero Day' : 'Bonus' }}
+          {{ mode === 'count' && direction === 'at_most' ? 'Dry Day' : 'Bonus' }}
         </span>
       </div>
     </div>
 
     <div class="grid-wrapper">
       <div class="labels-container">
-        <div class="months-labels">
+        <div class="months-labels mono">
           <span
             v-for="m in monthLabels"
             :key="m.name"
@@ -186,7 +191,7 @@ const monthLabels = computed(() => {
           </span>
         </div>
         <div class="main-grid-area">
-          <div class="days-labels">
+          <div class="days-labels mono">
             <span v-for="(label, idx) in weekDays" :key="idx">{{ label }}</span>
           </div>
           <div class="weeks-container">
@@ -208,10 +213,10 @@ const monthLabels = computed(() => {
 
 <style scoped>
 .consistency-container {
-  padding: var(--spacing-lg);
+  padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-md);
+  gap: var(--space-4);
   overflow: hidden;
 }
 
@@ -219,53 +224,46 @@ const monthLabels = computed(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: var(--spacing-md);
+  gap: var(--space-4);
   flex-wrap: wrap;
 }
 
 .title-nav {
   display: flex;
   align-items: center;
-  gap: var(--spacing-md);
+  gap: 12px;
 }
 
 .year-nav {
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: var(--surface-subtle);
-  padding: 2px 8px;
-  border-radius: var(--radius-sm);
+  gap: 4px;
+  background: var(--surface-raised);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
   border: 1px solid var(--border-color);
 }
 
 .year-label {
   font-weight: 700;
-  color: var(--grid-accent);
-  min-width: 44px;
+  color: var(--text-primary);
+  min-width: 42px;
   text-align: center;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
 }
 
 .nav-btn-sm {
-  background: none;
+  background: transparent;
   color: var(--text-muted);
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 3px;
 }
 
 .nav-btn-sm:hover {
   color: var(--text-primary);
   background: var(--surface-hover);
-}
-
-.grid-header h3 {
-  font-size: 1rem;
-  color: var(--text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin: 0;
 }
 
 .legend {
@@ -284,15 +282,15 @@ const monthLabels = computed(() => {
 }
 
 .legend .square {
-  width: 11px;
-  height: 11px;
+  width: 10px;
+  height: 10px;
   display: inline-block;
   flex: none;
 }
 
 .grid-wrapper {
   overflow-x: auto;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
 }
 
 .labels-container {
@@ -303,9 +301,9 @@ const monthLabels = computed(() => {
 
 .months-labels {
   position: relative;
-  height: 1.2rem;
-  margin-left: 20px;
-  font-size: 0.7rem;
+  height: 1.1rem;
+  margin-left: 18px;
+  font-size: 0.68rem;
   color: var(--text-muted);
 }
 
@@ -316,16 +314,16 @@ const monthLabels = computed(() => {
 
 .main-grid-area {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 
 .days-labels {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   color: var(--text-muted);
-  padding: 2px 0;
+  padding: 1px 0;
   width: 12px;
 }
 
@@ -346,30 +344,23 @@ const monthLabels = computed(() => {
 .square {
   width: 100%;
   aspect-ratio: 1 / 1;
-  max-width: 15px;
+  max-width: 14px;
   min-width: 9px;
-  border-radius: 3px;
+  border-radius: 2px;
   background-color: var(--heatmap-empty);
-  transition: transform 0.1s ease;
 }
 
 .square:hover {
-  transform: scale(1.3);
-  z-index: 10;
-  outline: 2px solid var(--grid-accent);
+  outline: 1.5px solid var(--text-primary);
   outline-offset: 1px;
 }
 
 .level-out { visibility: hidden; }
 .level-0 { background-color: var(--heatmap-empty); }
-.level-rest { background-color: rgba(99, 102, 241, 0.35); }
-.level-skipped { background-color: rgba(244, 63, 94, 0.45); }
-.level-over { background-color: rgba(245, 158, 11, 0.58); }
-.level-partial { background-color: color-mix(in srgb, var(--grid-accent) 42%, transparent); }
-.level-2 { background-color: var(--grid-accent); }
-.level-4 {
-  background-color: var(--grid-accent);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--grid-accent) 75%, transparent);
-  filter: brightness(1.18);
-}
+.level-rest { background-color: rgba(142, 149, 162, 0.25); }
+.level-skipped { background-color: rgba(239, 68, 68, 0.45); }
+.level-over { background-color: rgba(245, 158, 11, 0.62); }
+.level-partial { background-color: color-mix(in srgb, var(--grid-accent) 40%, var(--heatmap-empty)); }
+.level-2 { background-color: color-mix(in srgb, var(--grid-accent) 78%, var(--heatmap-empty)); }
+.level-4 { background-color: var(--grid-accent); }
 </style>

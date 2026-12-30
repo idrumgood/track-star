@@ -1,31 +1,44 @@
 <script setup>
 import { ref, reactive, watch, computed } from 'vue';
 import {
+    ArrowLeft,
+    ArrowRight,
+    CheckSquare,
+    Hash,
+    ListChecks,
+    Plus,
+    TrendingDown,
+    TrendingUp,
+    X
+} from 'lucide-vue-next';
+import TrackerIcon from './TrackerIcon.vue';
+import {
     ACCENT_PALETTE,
     ICON_PRESETS,
     TRACKER_TEMPLATES,
-    createEmptyDefaultPlan
+    createEmptyDefaultPlan,
+    getModeLabel
 } from '../utils/trackerTemplates';
 import { WEEKDAY_ORDER, WEEKDAY_SHORT } from '../utils/dateHelpers';
 
 const props = defineProps({
     isOpen: { type: Boolean, default: false },
-    tracker: { type: Object, default: null }, // null = create mode
+    tracker: { type: Object, default: null },
     initialTemplate: { type: Object, default: null }
 });
 
 const emit = defineEmits(['close', 'save']);
 
 const isEditing = computed(() => Boolean(props.tracker));
-const stepView = ref('form'); // 'templates' | 'form'
+const stepView = ref('form');
 const isSaving = ref(false);
 const formError = ref('');
 const newSuggestion = ref('');
 
 const form = reactive({
     name: '',
-    icon: '⭐',
-    color: '#10b981',
+    icon: 'target',
+    color: '#16c784',
     mode: 'count',
     direction: 'at_most',
     unit: 'drinks',
@@ -53,8 +66,8 @@ const applyTemplate = (tpl) => {
 
 const startCustom = () => {
     form.name = '';
-    form.icon = '🎯';
-    form.color = '#10b981';
+    form.icon = 'target';
+    form.color = '#16c784';
     form.mode = 'count';
     form.direction = 'at_least';
     form.unit = 'mins';
@@ -75,8 +88,8 @@ watch(
 
         if (props.tracker) {
             form.name = props.tracker.name || '';
-            form.icon = props.tracker.icon || '⭐';
-            form.color = props.tracker.color || '#10b981';
+            form.icon = props.tracker.icon || 'target';
+            form.color = props.tracker.color || '#16c784';
             form.mode = props.tracker.mode || 'count';
             form.direction = props.tracker.direction || 'at_least';
             form.unit = props.tracker.unit || '';
@@ -98,7 +111,7 @@ watch(
 );
 
 const setMode = (mode) => {
-    if (isEditing.value) return; // Mode is locked once created to keep history consistent
+    if (isEditing.value) return;
     form.mode = mode;
     if (mode === 'count') {
         if (!form.unit) {
@@ -146,7 +159,7 @@ const handleSubmit = async () => {
 
     const payload = {
         name: form.name.trim(),
-        icon: form.icon || '⭐',
+        icon: form.icon || 'target',
         color: form.color,
         mode: form.mode,
         direction: form.mode === 'count' ? form.direction : 'at_least',
@@ -171,19 +184,19 @@ const handleSubmit = async () => {
 
 <template>
   <div v-if="isOpen" class="modal-backdrop" @click.self="$emit('close')">
-    <div class="modal glass-panel" :style="{ '--picker-accent': form.color }">
+    <div class="modal flat-card" :style="{ '--picker-accent': form.color }">
       <div class="modal-header">
         <div>
-          <h2>{{ isEditing ? `Edit ${tracker.name}` : (stepView === 'templates' ? 'Start Tracking Anything' : 'Configure Tracker') }}</h2>
-          <p v-if="!isEditing && stepView === 'templates'" class="header-sub">
-            Pick a ready-made template or build your own from scratch.
-          </p>
+          <span class="micro-label">{{ isEditing ? 'EDIT TRACKER' : (stepView === 'templates' ? 'TEMPLATES' : 'CONFIGURE') }}</span>
+          <h2>{{ isEditing ? tracker.name : (stepView === 'templates' ? 'New Tracker' : 'Tracker Setup') }}</h2>
         </div>
-        <button class="close-btn" @click="$emit('close')" aria-label="Close">×</button>
+        <button class="close-btn" @click="$emit('close')" aria-label="Close">
+          <X :size="16" />
+        </button>
       </div>
 
       <!-- STEP 1: Templates -->
-      <div v-if="stepView === 'templates' && !isEditing" class="modal-body templates-body">
+      <div v-if="stepView === 'templates' && !isEditing" class="modal-body">
         <div class="templates-grid">
           <button
             v-for="tpl in TRACKER_TEMPLATES"
@@ -194,10 +207,10 @@ const handleSubmit = async () => {
             @click="applyTemplate(tpl)"
           >
             <div class="tpl-top">
-              <span class="tpl-icon">{{ tpl.icon }}</span>
-              <span class="tpl-badge">
-                {{ tpl.mode === 'count' ? (tpl.direction === 'at_most' ? 'Limit' : 'Target') : (tpl.mode === 'activity' ? 'Activity' : 'Habit') }}
+              <span class="tpl-icon">
+                <TrackerIcon :name="tpl.icon" :size="16" />
               </span>
+              <span class="micro-label">{{ getModeLabel(tpl) }}</span>
             </div>
             <h3>{{ tpl.name }}</h3>
             <p>{{ tpl.tagline }}</p>
@@ -205,51 +218,57 @@ const handleSubmit = async () => {
         </div>
 
         <button type="button" class="custom-start-btn" @click="startCustom">
-          <span>✨</span> Build a Custom Tracker from Scratch →
+          <Plus :size="15" />
+          <span>Build Custom Tracker</span>
+          <ArrowRight :size="14" />
         </button>
       </div>
 
       <!-- STEP 2: Configuration Form -->
       <form v-else class="modal-body" @submit.prevent="handleSubmit">
         <button v-if="!isEditing" type="button" class="back-link" @click="stepView = 'templates'">
-          ← Back to Templates
+          <ArrowLeft :size="14" />
+          <span>Templates</span>
         </button>
 
-        <!-- Name + Preview -->
         <div class="identity-row">
-          <div class="icon-preview" :style="{ borderColor: form.color }">{{ form.icon }}</div>
+          <div class="icon-preview" :style="{ color: form.color, borderColor: form.color }">
+            <TrackerIcon :name="form.icon" :size="22" />
+          </div>
           <div class="form-group flex-1">
             <label for="tracker-name">Tracker Name</label>
             <input
               id="tracker-name"
               v-model="form.name"
               type="text"
-              placeholder="e.g. Mindful Drinking, Workouts, Daily Reading"
+              placeholder="e.g. Mindful Drinking, Workouts, Reading"
               maxlength="80"
               required
             />
           </div>
         </div>
 
-        <!-- Icon & Accent Color Pickers -->
+        <!-- Vector Icon Picker -->
         <div class="picker-section">
           <label>Icon</label>
           <div class="icon-grid">
             <button
-              v-for="emoji in ICON_PRESETS"
-              :key="emoji"
+              v-for="item in ICON_PRESETS"
+              :key="item.id"
               type="button"
               class="icon-btn"
-              :class="{ active: form.icon === emoji }"
-              @click="form.icon = emoji"
+              :class="{ active: form.icon === item.id }"
+              :title="item.label"
+              @click="form.icon = item.id"
             >
-              {{ emoji }}
+              <TrackerIcon :name="item.id" :size="16" />
             </button>
           </div>
         </div>
 
+        <!-- Accent Color Picker -->
         <div class="picker-section">
-          <label>Accent Color</label>
+          <label>Signal Color</label>
           <div class="color-grid">
             <button
               v-for="c in ACCENT_PALETTE"
@@ -266,7 +285,7 @@ const handleSubmit = async () => {
 
         <!-- Mode Selector -->
         <div class="form-group">
-          <label>Tracking Style <span v-if="isEditing" class="locked-note">(locked for existing history)</span></label>
+          <label>Tracking Mode <span v-if="isEditing" class="locked-note">(locked)</span></label>
           <div class="mode-grid">
             <button
               type="button"
@@ -274,8 +293,9 @@ const handleSubmit = async () => {
               :class="{ active: form.mode === 'count', disabled: isEditing }"
               @click="setMode('count')"
             >
-              <span class="mode-title">🔢 Numeric Count</span>
-              <span class="mode-desc">Drinks, pages, glasses, mins</span>
+              <Hash :size="15" />
+              <span class="mode-title">Numeric Count</span>
+              <span class="mode-desc">Drinks, pages, glasses</span>
             </button>
             <button
               type="button"
@@ -283,8 +303,9 @@ const handleSubmit = async () => {
               :class="{ active: form.mode === 'activity', disabled: isEditing }"
               @click="setMode('activity')"
             >
-              <span class="mode-title">📋 Planned Activity</span>
-              <span class="mode-desc">Workouts, classes, projects</span>
+              <ListChecks :size="15" />
+              <span class="mode-title">Planned Activity</span>
+              <span class="mode-desc">Workouts, sessions</span>
             </button>
             <button
               type="button"
@@ -292,16 +313,17 @@ const handleSubmit = async () => {
               :class="{ active: form.mode === 'binary', disabled: isEditing }"
               @click="setMode('binary')"
             >
-              <span class="mode-title">✅ Daily Check-In</span>
-              <span class="mode-desc">Simple yes/no habit</span>
+              <CheckSquare :size="15" />
+              <span class="mode-title">Daily Habit</span>
+              <span class="mode-desc">Simple yes/no</span>
             </button>
           </div>
         </div>
 
-        <!-- Count Mode Options -->
+        <!-- Count Options -->
         <template v-if="form.mode === 'count'">
           <div class="form-group">
-            <label>Goal Direction</label>
+            <label>Direction</label>
             <div class="direction-grid">
               <button
                 type="button"
@@ -309,8 +331,11 @@ const handleSubmit = async () => {
                 :class="{ active: form.direction === 'at_most' }"
                 @click="form.direction = 'at_most'"
               >
-                <strong>📉 Reduce / Stay Under</strong>
-                <span>Staying at or below your daily plan is a win (e.g. drinks, screen time)</span>
+                <div class="dir-head">
+                  <TrendingDown :size="14" />
+                  <strong>Reduce / Cap</strong>
+                </div>
+                <span>Stay at or under daily cap</span>
               </button>
               <button
                 type="button"
@@ -318,8 +343,11 @@ const handleSubmit = async () => {
                 :class="{ active: form.direction === 'at_least' }"
                 @click="form.direction = 'at_least'"
               >
-                <strong>📈 Build / Reach Target</strong>
-                <span>Meeting or exceeding your daily target is a win (e.g. pages, water)</span>
+                <div class="dir-head">
+                  <TrendingUp :size="14" />
+                  <strong>Build / Target</strong>
+                </div>
+                <span>Meet or exceed daily target</span>
               </button>
             </div>
           </div>
@@ -327,21 +355,21 @@ const handleSubmit = async () => {
           <div class="field-row">
             <div class="form-group">
               <label for="unit-plural">Unit (plural)</label>
-              <input id="unit-plural" v-model="form.unit" type="text" placeholder="drinks, pages, mins" />
+              <input id="unit-plural" v-model="form.unit" type="text" placeholder="drinks, pages" />
             </div>
             <div class="form-group">
               <label for="unit-singular">Unit (singular)</label>
-              <input id="unit-singular" v-model="form.unitSingular" type="text" placeholder="drink, page, min" />
+              <input id="unit-singular" v-model="form.unitSingular" type="text" placeholder="drink, page" />
             </div>
-            <div class="form-group small-field">
+            <div class="form-group">
               <label for="unit-step">Step</label>
-              <input id="unit-step" v-model.number="form.step" type="number" min="0.25" step="0.25" />
+              <input id="unit-step" v-model.number="form.step" type="number" min="0.25" step="0.25" class="mono" />
             </div>
           </div>
 
           <div class="form-group">
             <label for="baseline-weekly">
-              Starting Weekly Baseline <span class="optional-label">(optional — used to measure improvement over time)</span>
+              Weekly Baseline <span class="locked-note">(optional — compare progress over time)</span>
             </label>
             <input
               id="baseline-weekly"
@@ -349,42 +377,43 @@ const handleSubmit = async () => {
               type="number"
               min="0"
               step="0.5"
-              :placeholder="`e.g. typical weekly ${form.unit || 'units'} before starting`"
+              class="mono"
+              :placeholder="`Starting weekly ${form.unit || 'units'}`"
             />
           </div>
         </template>
 
-        <!-- Activity Suggestions (for Activity Mode) -->
+        <!-- Activity Suggestions -->
         <div v-if="form.mode === 'activity'" class="form-group">
-          <label>Quick-Pick Activity Suggestions</label>
+          <label>Activity Suggestions</label>
           <div class="chips-wrap" v-if="form.suggestions.length">
             <span v-for="(item, idx) in form.suggestions" :key="item" class="chip">
               {{ item }}
-              <button type="button" @click="removeSuggestion(idx)">×</button>
+              <button type="button" @click="removeSuggestion(idx)"><X :size="12" /></button>
             </span>
           </div>
           <div class="add-row">
             <input
               v-model="newSuggestion"
               type="text"
-              placeholder="Add an activity (e.g. 5k Run, Yoga)"
+              placeholder="Add activity (e.g. Strength, Run)"
               @keydown.enter.prevent="addSuggestion"
             />
             <button type="button" class="btn-secondary" @click="addSuggestion">Add</button>
           </div>
         </div>
 
-        <!-- Default Weekly Plan Template -->
+        <!-- Default Weekly Plan -->
         <div class="form-group">
           <div class="plan-header-row">
             <label>Default Weekly Schedule</label>
-            <span v-if="form.mode === 'count'" class="weekly-total-pill mono">
-              {{ weeklyPlannedTotal }} {{ form.unit || 'units' }} / wk
+            <span v-if="form.mode === 'count'" class="weekly-total mono">
+              {{ weeklyPlannedTotal }} {{ form.unit || 'units' }}/wk
             </span>
           </div>
           <div class="default-week-grid">
             <div v-for="dayIdx in WEEKDAY_ORDER" :key="dayIdx" class="day-slot">
-              <span class="slot-day">{{ WEEKDAY_SHORT[dayIdx] }}</span>
+              <span class="micro-label">{{ WEEKDAY_SHORT[dayIdx] }}</span>
 
               <template v-if="form.mode === 'count'">
                 <input
@@ -401,7 +430,7 @@ const handleSubmit = async () => {
                 <input
                   v-model="form.defaultPlan[String(dayIdx)].label"
                   type="text"
-                  placeholder="Activity"
+                  placeholder="Session"
                   class="slot-text"
                   :disabled="form.defaultPlan[String(dayIdx)].isOffDay"
                 />
@@ -438,8 +467,7 @@ const handleSubmit = async () => {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(9, 14, 26, 0.7);
-  backdrop-filter: blur(8px);
+  background: rgba(0, 0, 0, 0.72);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -449,80 +477,74 @@ const handleSubmit = async () => {
 
 .modal {
   width: 100%;
-  max-width: 640px;
+  max-width: 620px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
-  background: var(--surface-solid);
-  border: 1px solid var(--glass-border-strong);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
   overflow: hidden;
 }
 
 .modal-header {
-  padding: 20px 24px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 12px;
 }
 
 .modal-header h2 {
-  font-size: 1.35rem;
-}
-
-.header-sub {
-  color: var(--text-secondary);
-  font-size: 0.9rem;
+  font-size: 1.25rem;
   margin-top: 2px;
 }
 
 .close-btn {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--surface-subtle);
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
   color: var(--text-secondary);
-  font-size: 1.4rem;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .close-btn:hover {
-  background: var(--surface-hover);
   color: var(--text-primary);
 }
 
 .modal-body {
-  padding: 20px 24px;
+  padding: 18px 20px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .templates-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .template-card {
   text-align: left;
   padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
+  border-left: 3px solid var(--tpl-accent);
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
 .template-card:hover {
-  border-color: var(--tpl-accent);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px -8px var(--tpl-accent);
+  border-color: var(--border-strong);
+  border-left-color: var(--tpl-accent);
+  background: var(--surface-hover);
 }
 
 .tpl-top {
@@ -532,40 +554,29 @@ const handleSubmit = async () => {
 }
 
 .tpl-icon {
-  font-size: 1.6rem;
-}
-
-.tpl-badge {
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 2px 8px;
-  border-radius: 99px;
-  background: var(--surface-hover);
-  color: var(--text-secondary);
+  color: var(--tpl-accent);
+  display: flex;
 }
 
 .template-card h3 {
-  font-size: 1rem;
-  color: var(--text-primary);
+  font-size: 0.94rem;
 }
 
 .template-card p {
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   color: var(--text-secondary);
   line-height: 1.35;
 }
 
 .custom-start-btn {
   width: 100%;
-  padding: 14px;
+  padding: 12px;
   border-radius: var(--radius-sm);
-  border: 1px dashed var(--glass-border-strong);
+  border: 1px dashed var(--border-strong);
   background: transparent;
   color: var(--text-primary);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -574,44 +585,41 @@ const handleSubmit = async () => {
 
 .custom-start-btn:hover {
   border-color: var(--accent-primary);
-  background: var(--surface-subtle);
+  background: var(--surface-raised);
 }
 
 .back-link {
   align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  padding: 0;
 }
 
-.back-link:hover {
-  color: var(--text-primary);
-}
+.back-link:hover { color: var(--text-primary); }
 
 .identity-row {
   display: flex;
   align-items: flex-end;
-  gap: 14px;
+  gap: 12px;
 }
 
 .icon-preview {
-  width: 52px;
-  height: 52px;
-  border-radius: var(--radius-md);
-  border: 2px solid var(--accent-primary);
-  background: var(--surface-subtle);
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--accent-primary);
+  background: var(--surface-raised);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.7rem;
   flex-shrink: 0;
 }
 
-.flex-1 {
-  flex: 1;
-}
+.flex-1 { flex: 1; }
 
 .form-group,
 .picker-section {
@@ -621,16 +629,14 @@ const handleSubmit = async () => {
 }
 
 label {
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-secondary);
 }
 
-.optional-label,
 .locked-note {
   font-weight: 400;
   color: var(--text-muted);
-  font-size: 0.8rem;
 }
 
 input[type="text"],
@@ -638,58 +644,62 @@ input[type="number"] {
   background: var(--surface-input);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 9px 11px;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
   width: 100%;
 }
 
 input:focus {
   outline: none;
-  border-color: var(--picker-accent, var(--accent-primary));
+  border-color: var(--picker-accent);
 }
 
 .icon-grid {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
   gap: 6px;
 }
 
 .icon-btn {
-  width: 36px;
   height: 36px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  border: 1px solid transparent;
-  font-size: 1.15rem;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.icon-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
 .icon-btn.active {
   border-color: var(--picker-accent);
-  background: var(--surface-hover);
-  transform: scale(1.08);
+  color: var(--picker-accent);
+  background: color-mix(in srgb, var(--picker-accent) 12%, var(--surface-raised));
 }
 
 .color-grid {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
 .color-swatch {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
   border: 2px solid transparent;
 }
 
 .color-swatch.active {
   border-color: var(--text-primary);
-  transform: scale(1.18);
+  outline: 1px solid var(--bg-primary);
 }
 
 .mode-grid {
@@ -701,72 +711,79 @@ input:focus {
 .mode-card {
   padding: 10px;
   border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.mode-card.active {
-  border-color: var(--picker-accent);
-  background: var(--surface-hover);
-}
-
-.mode-card.disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.mode-title {
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.mode-desc {
-  font-size: 0.74rem;
   color: var(--text-secondary);
-}
-
-.direction-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.dir-btn {
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-color);
   text-align: left;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+.mode-card.active {
+  border-color: var(--picker-accent);
+  color: var(--picker-accent);
+}
+
+.mode-card.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mode-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.mode-desc {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.direction-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.dir-btn {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dir-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .dir-btn strong {
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   color: var(--text-primary);
 }
 
 .dir-btn span {
-  font-size: 0.75rem;
-  color: var(--text-secondary);
-  line-height: 1.3;
+  font-size: 0.74rem;
+  color: var(--text-muted);
 }
 
 .dir-btn.active {
   border-color: var(--picker-accent);
-  background: var(--surface-hover);
+  color: var(--picker-accent);
 }
 
 .field-row {
   display: grid;
-  grid-template-columns: 1fr 1fr 90px;
-  gap: 10px;
+  grid-template-columns: 1fr 1fr 84px;
+  gap: 8px;
 }
 
 .chips-wrap {
@@ -778,19 +795,19 @@ input:focus {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 99px;
-  background: var(--surface-subtle);
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   color: var(--text-primary);
 }
 
 .chip button {
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.95rem;
+  display: flex;
 }
 
 .add-row {
@@ -804,13 +821,10 @@ input:focus {
   align-items: center;
 }
 
-.weekly-total-pill {
-  font-size: 0.8rem;
+.weekly-total {
+  font-size: 0.78rem;
   font-weight: 700;
   color: var(--picker-accent);
-  background: var(--surface-subtle);
-  padding: 2px 10px;
-  border-radius: 99px;
 }
 
 .default-week-grid {
@@ -823,24 +837,17 @@ input:focus {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 8px 4px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-subtle);
+  gap: 5px;
+  padding: 7px 4px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
   border: 1px solid var(--border-color);
-}
-
-.slot-day {
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  color: var(--text-secondary);
 }
 
 .slot-number {
   text-align: center;
-  padding: 6px 2px !important;
-  font-size: 0.9rem !important;
+  padding: 5px 2px !important;
+  font-size: 0.86rem !important;
   font-weight: 700;
 }
 
@@ -854,26 +861,34 @@ input:focus {
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--text-muted);
   cursor: pointer;
 }
 
 .form-error {
   color: var(--accent-danger);
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   font-weight: 600;
 }
 
 .modal-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  padding-top: 8px;
+  gap: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--border-color);
 }
 
-@media (max-width: 640px) {
+.save-accent {
+  color: #090b0d;
+}
+
+@media (max-width: 600px) {
+  .icon-grid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+
   .mode-grid,
   .direction-grid,
   .field-row {
