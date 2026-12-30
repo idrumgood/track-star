@@ -4,6 +4,7 @@ const trackerController = require('../controllers/trackerController');
 const weekController = require('../controllers/weekController');
 const statsController = require('../controllers/statsController');
 const userController = require('../controllers/userController');
+const reviewController = require('../controllers/reviewController');
 const auth = require('../middleware/auth');
 
 // Apply Firebase auth to all API routes
@@ -11,6 +12,10 @@ router.use(auth);
 
 // Today Check-In Hub
 router.get('/today', trackerController.getTodayOverview);
+
+// Weekly Review & Cross-Tracker Planning Ritual
+router.get('/review/week', reviewController.getWeeklyReview);
+router.post('/review/week/complete', reviewController.completeWeeklyReview);
 
 // Trackers CRUD
 router.get('/trackers', trackerController.listTrackers);

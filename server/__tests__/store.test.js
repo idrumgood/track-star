@@ -356,6 +356,130 @@ describe('store.js (Multi-Tracker Firestore)', () => {
             const meditationItem = overview.items[1];
             expect(meditationItem.unloggedRecent).toEqual([]);
             expect(overview.catchUpCount).toBe(2);
+            // Tracker existed prior to this week (2025-12-29) and last week wasn't reviewed yet
+            expect(overview.pendingWeeklyReview).toEqual({
+                weekStart: '2025-12-22',
+                weekEnd: '2025-12-28'
+            });
+        });
+    });
+
+    describe('getWeeklyReview', () => {
+        test('aggregates cross-tracker recap, prior-week deltas, highlights, notes, and next-week drafts', async () => {
+            const drinkingTracker = {
+                name: 'Mindful Drinking',
+                mode: 'count',
+                direction: 'at_most',
+                unit: 'drinks',
+                baselineWeekly: 10,
+                archived: false,
+                sortOrder: 0,
+                defaultPlan: {
+                    '0': { target: 1, isOffDay: false },
+                    '1': { target: 0, isOffDay: false },
+                    '2': { target: 0, isOffDay: false },
+                    '3': { target: 0, isOffDay: false },
+                    '4': { target: 1, isOffDay: false },
+                    '5': { target: 2, isOffDay: false },
+                    '6': { target: 2, isOffDay: false }
+                }
+            };
+            const workoutTracker = {
+                name: 'Workouts',
+                mode: 'activity',
+                direction: 'at_least',
+                archived: false,
+                sortOrder: 1,
+                defaultPlan: {
+                    '0': { target: null, label: '', isOffDay: true },
+                    '1': { target: null, label: 'Strength', isOffDay: false },
+                    '2': { target: null, label: 'Run', isOffDay: false },
+                    '3': { target: null, label: '', isOffDay: true },
+                    '4': { target: null, label: 'Strength', isOffDay: false },
+                    '5': { target: null, label: 'Cardio', isOffDay: false },
+                    '6': { target: null, label: 'Mobility', isOffDay: false }
+                }
+            };
+
+            mockColRef.get.mockResolvedValueOnce({
+                docs: [
+                    { id: 'trk_1', data: () => drinkingTracker },
+                    { id: 'trk_2', data: () => workoutTracker }
+                ]
+            });
+
+            db.doc.mockImplementation((path) => ({
+                get: jest.fn().mockImplementation(async () => {
+                    if (path === 'users/user1/weeklyReviews/2025-12-22') {
+                        return {
+                            exists: true,
+                            data: () => ({ reflection: 'Solid holiday pacing', completedAt: '2025-12-29T10:00:00.000Z' })
+                        };
+                    }
+                    if (path === 'users/user1/trackers/trk_1/months/2025-12') {
+                        return {
+                            exists: true,
+                            data: () => ({
+                                days: {
+                                    // Prior week (Dec 15-21): logged 6 drinks
+                                    '2025-12-19': { actualValue: 3, logged: true, plannedTarget: 2, isOffDay: false },
+                                    '2025-12-20': { actualValue: 3, logged: true, plannedTarget: 2, isOffDay: false },
+                                    // Reviewed week (Dec 22-28): logged 3 drinks + 2 dry days + note
+                                    '2025-12-22': { actualValue: 0, logged: true, plannedTarget: 0, isOffDay: false, note: 'Easy dry Monday' },
+                                    '2025-12-23': { actualValue: 0, logged: true, plannedTarget: 0, isOffDay: false },
+                                    '2025-12-26': { actualValue: 1, logged: true, plannedTarget: 2, isOffDay: false },
+                                    '2025-12-27': { actualValue: 2, logged: true, plannedTarget: 2, isOffDay: false }
+                                }
+                            })
+                        };
+                    }
+                    if (path === 'users/user1/trackers/trk_2/months/2025-12') {
+                        return {
+                            exists: true,
+                            data: () => ({
+                                days: {
+                                    // Prior week: 1 session
+                                    '2025-12-15': { status: 'completed', logged: true, plannedActivity: 'Strength', isOffDay: false },
+                                    // Reviewed week: 2 sessions + 1 bonus extra
+                                    '2025-12-22': { status: 'completed', logged: true, plannedActivity: 'Strength', isOffDay: false, extras: ['Walk'] },
+                                    '2025-12-23': { status: 'completed', logged: true, plannedActivity: 'Run', isOffDay: false }
+                                }
+                            })
+                        };
+                    }
+                    return { exists: false };
+                })
+            }));
+
+            const result = await store.getWeeklyReview('user1', new Date('2025-12-22T12:00:00Z'), '2025-12-30');
+
+            expect(result.weekStart).toBe('2025-12-22');
+            expect(result.weekEnd).toBe('2025-12-28');
+            expect(result.nextWeekStart).toBe('2025-12-29');
+            expect(result.nextWeekEnd).toBe('2026-01-04');
+            expect(result.review.reflection).toBe('Solid holiday pacing');
+
+            const drinkReview = result.trackers[0];
+            expect(drinkReview.summary.actualTotal).toBe(3);
+            expect(drinkReview.summary.zeroDays).toBe(2);
+            expect(drinkReview.summary.deltaActual).toBe(-3); // 3 vs 6 prior week
+            expect(drinkReview.summary.baselineDeltaPct).toBe(-70); // 3 vs 10 baseline
+            expect(drinkReview.notes).toEqual([
+                { id: '2025-12-22', dayName: 'Monday', note: 'Easy dry Monday' }
+            ]);
+            expect(drinkReview.nextWeekDays).toHaveLength(7);
+            expect(drinkReview.nextWeekDays[0].id).toBe('2025-12-29');
+            expect(drinkReview.highlights.length).toBeGreaterThan(0);
+
+            const workoutReview = result.trackers[1];
+            expect(workoutReview.summary.winDays).toBe(2);
+            expect(workoutReview.summary.deltaWinDays).toBe(1);
+            expect(workoutReview.summary.extrasCount).toBe(1);
+
+            expect(result.overall.trackersCount).toBe(2);
+            expect(result.overall.totalDryDays).toBe(2);
+            expect(result.overall.perfectDays).toBe(2); // Mon & Tue won on both trackers
+            expect(result.overall.bestDay.dayName).toBe('Monday');
         });
     });
 });

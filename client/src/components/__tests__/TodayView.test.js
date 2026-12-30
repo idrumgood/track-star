@@ -40,10 +40,11 @@ describe('TodayView.vue', () => {
         suggestions: ['Run', 'Strength']
     };
 
-    const makeTodayResponse = (dateId = '2025-12-30') => ({
+    const makeTodayResponse = (dateId = '2025-12-30', pendingWeeklyReview = null) => ({
         todayId: '2025-12-30',
         dateId,
         catchUpCount: 2,
+        pendingWeeklyReview,
         items: [
             {
                 tracker: drinkingTracker,
@@ -279,5 +280,38 @@ describe('TodayView.vue', () => {
             })
         );
         expect(wrapper.text()).toContain('Updated reflection');
+    });
+
+    it('renders weekly review banner when pending and persists dismissal', async () => {
+        fetch.mockImplementation((url) => {
+            if (url.includes('/api/trackers?')) {
+                return Promise.resolve({ ok: true, json: () => Promise.resolve([drinkingTracker, workoutTracker]) });
+            }
+            if (url.includes('/api/today')) {
+                return Promise.resolve({
+                    ok: true,
+                    json: () => Promise.resolve(makeTodayResponse('2025-12-30', { weekStart: '2025-12-22', weekEnd: '2025-12-28' }))
+                });
+            }
+            return Promise.resolve({ ok: true, json: () => Promise.resolve({ review: { dismissedAt: 'now' } }) });
+        });
+
+        wrapper = mount(TodayView, { props: { user } });
+        await flushPromises();
+
+        expect(wrapper.find('.review-banner').exists()).toBe(true);
+        expect(wrapper.text()).toContain('Last week is ready for review');
+
+        await wrapper.find('.review-banner .icon-action-btn').trigger('click');
+        await flushPromises();
+
+        expect(wrapper.find('.review-banner').exists()).toBe(false);
+        expect(fetch).toHaveBeenCalledWith(
+            '/api/review/week/complete',
+            expect.objectContaining({
+                method: 'POST',
+                body: JSON.stringify({ weekStart: '2025-12-22', dismissed: true, today: '2025-12-30' })
+            })
+        );
     });
 });

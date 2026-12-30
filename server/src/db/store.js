@@ -547,11 +547,354 @@ const getTodayOverview = async (userId, todayId = generateId(new Date()), target
 
     const catchUpCount = items.reduce((sum, item) => sum + item.unloggedRecent.length, 0);
 
+    // Check if the previous week still needs a Weekly Review (only if at least one tracker existed prior to this week)
+    const currentWeekMonday = getMonday(todayDate);
+    const hasTrackersBeforeThisWeek = trackers.some(t => {
+        if (!t.createdAt) return true;
+        const createdMs = Date.parse(t.createdAt);
+        return !Number.isFinite(createdMs) || createdMs < currentWeekMonday.getTime();
+    });
+
+    let pendingWeeklyReview = null;
+    if (hasTrackersBeforeThisWeek) {
+        const lastWeekMonday = new Date(currentWeekMonday);
+        lastWeekMonday.setUTCDate(currentWeekMonday.getUTCDate() - 7);
+        const lastWeekSunday = new Date(currentWeekMonday);
+        lastWeekSunday.setUTCDate(currentWeekMonday.getUTCDate() - 1);
+        const lastWeekStartId = generateId(lastWeekMonday);
+        const lastWeekEndId = generateId(lastWeekSunday);
+
+        const reviewDoc = await getWeeklyReviewDoc(userId, lastWeekStartId);
+        if (!reviewDoc || (!reviewDoc.completedAt && !reviewDoc.dismissedAt)) {
+            pendingWeeklyReview = {
+                weekStart: lastWeekStartId,
+                weekEnd: lastWeekEndId
+            };
+        }
+    }
+
     return {
         todayId,
         dateId: activeDateId,
         catchUpCount,
+        pendingWeeklyReview,
         items
+    };
+};
+
+// ---------------------------------------------------------------------------
+// Weekly Review & Cross-Tracker Recap
+// ---------------------------------------------------------------------------
+
+const round2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+
+const getWeeklyReviewDoc = async (userId, weekStartId) => {
+    const doc = await db.doc(`users/${userId}/weeklyReviews/${weekStartId}`).get();
+    if (!doc.exists) return null;
+    return { weekStart: weekStartId, ...doc.data() };
+};
+
+const saveWeeklyReviewDoc = async (userId, weekStartId, data = {}) => {
+    const ref = db.doc(`users/${userId}/weeklyReviews/${weekStartId}`);
+    const now = new Date().toISOString();
+    const updates = { updatedAt: now };
+
+    if (data.reflection !== undefined) {
+        updates.reflection = sanitizeString(data.reflection, 500);
+    }
+    if (data.completedAt !== undefined) {
+        updates.completedAt = data.completedAt;
+    }
+    if (data.dismissedAt !== undefined) {
+        updates.dismissedAt = data.dismissedAt;
+    }
+
+    await ref.set(updates, { merge: true });
+    const saved = await ref.get();
+    return { weekStart: weekStartId, ...(saved.data() || updates) };
+};
+
+const summarizeTrackerWeek = (tracker, days) => {
+    let plannedTotal = 0;
+    let actualTotal = 0;
+    let loggedDays = 0;
+    let winDays = 0;
+    let zeroDays = 0;
+    let offDays = 0;
+    let trackableDays = 0;
+    let overTargetDays = 0;
+    let skippedDays = 0;
+    let extrasCount = 0;
+
+    for (const d of days) {
+        if (Array.isArray(d.extras)) {
+            extrasCount += d.extras.length;
+        }
+        if (d.isOffDay) {
+            offDays++;
+            continue;
+        }
+        trackableDays++;
+
+        if (tracker.mode === 'count') {
+            plannedTotal += Number(d.plannedTarget || 0);
+            if (d.logged && d.actualValue !== null) {
+                loggedDays++;
+                actualTotal += Number(d.actualValue);
+                if (d.actualValue === 0) zeroDays++;
+            }
+            if (d.status === 'on_target') winDays++;
+            else if (d.status === 'over_target') overTargetDays++;
+            else if (d.status === 'skipped') skippedDays++;
+        } else {
+            if (d.logged || d.status === 'completed') {
+                loggedDays++;
+            }
+            if (isDayWin(d.status)) {
+                winDays++;
+            } else if (d.status === 'skipped') {
+                skippedDays++;
+            }
+        }
+    }
+
+    const rateDenom = (tracker.mode === 'count' && tracker.direction === 'at_most' && loggedDays > 0)
+        ? loggedDays
+        : trackableDays;
+    const rate = rateDenom > 0 ? Math.round((winDays / rateDenom) * 100) : 0;
+
+    return {
+        plannedTotal: round2(plannedTotal),
+        actualTotal: round2(actualTotal),
+        loggedDays,
+        winDays,
+        zeroDays,
+        offDays,
+        trackableDays,
+        overTargetDays,
+        skippedDays,
+        extrasCount,
+        rate
+    };
+};
+
+const buildTrackerHighlights = (tracker, summary) => {
+    const highlights = [];
+
+    if (summary.trackableDays > 0 && summary.winDays === summary.trackableDays) {
+        highlights.push({ icon: 'award', label: 'Perfect Week', tone: 'win' });
+    }
+
+    if (tracker.mode === 'count' && tracker.direction === 'at_most') {
+        if (summary.zeroDays > 0) {
+            highlights.push({
+                icon: 'check-circle',
+                label: `${summary.zeroDays} Dry ${summary.zeroDays === 1 ? 'Day' : 'Days'}`,
+                tone: 'win'
+            });
+        }
+        if (summary.baselineDeltaPct !== null && summary.baselineDeltaPct < 0) {
+            highlights.push({
+                icon: 'trending-down',
+                label: `${Math.abs(summary.baselineDeltaPct)}% Below Baseline`,
+                tone: 'win'
+            });
+        }
+        if (summary.deltaActual !== null && summary.deltaActual < 0) {
+            highlights.push({
+                icon: 'trending-down',
+                label: `${summary.deltaActual} vs Prior Wk`,
+                tone: 'win'
+            });
+        }
+    } else if (tracker.mode === 'count') {
+        if (summary.plannedTotal > 0 && summary.actualTotal >= summary.plannedTotal) {
+            highlights.push({ icon: 'zap', label: 'Weekly Goal Hit', tone: 'win' });
+        }
+        if (summary.deltaActual !== null && summary.deltaActual > 0) {
+            highlights.push({
+                icon: 'trending-up',
+                label: `+${summary.deltaActual} vs Prior Wk`,
+                tone: 'win'
+            });
+        }
+    } else {
+        if (summary.extrasCount > 0) {
+            highlights.push({
+                icon: 'zap',
+                label: `+${summary.extrasCount} Bonus ${summary.extrasCount === 1 ? 'Extra' : 'Extras'}`,
+                tone: 'progress'
+            });
+        }
+        if (summary.deltaWinDays > 0) {
+            highlights.push({
+                icon: 'trending-up',
+                label: `+${summary.deltaWinDays} ${summary.deltaWinDays === 1 ? 'Day' : 'Days'} vs Prior Wk`,
+                tone: 'win'
+            });
+        }
+    }
+
+    return highlights.slice(0, 3);
+};
+
+const getWeeklyReview = async (userId, targetDate, todayId = generateId(new Date())) => {
+    const monday = getMonday(targetDate);
+    const sunday = new Date(monday);
+    sunday.setUTCDate(monday.getUTCDate() + 6);
+
+    const prevMonday = new Date(monday);
+    prevMonday.setUTCDate(monday.getUTCDate() - 7);
+
+    const nextMonday = new Date(monday);
+    nextMonday.setUTCDate(monday.getUTCDate() + 7);
+    const nextSunday = new Date(monday);
+    nextSunday.setUTCDate(monday.getUTCDate() + 13);
+
+    const weekStart = generateId(monday);
+    const weekEnd = generateId(sunday);
+    const nextWeekStart = generateId(nextMonday);
+    const nextWeekEnd = generateId(nextSunday);
+
+    const [trackers, reviewDoc] = await Promise.all([
+        getTrackers(userId, { includeArchived: false }),
+        getWeeklyReviewDoc(userId, weekStart)
+    ]);
+
+    const dayWinBuckets = {};
+    for (let i = 0; i < 7; i++) {
+        const d = new Date(monday);
+        d.setUTCDate(monday.getUTCDate() + i);
+        const id = generateId(d);
+        dayWinBuckets[id] = {
+            id,
+            dayName: d.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }),
+            wins: 0,
+            trackable: 0
+        };
+    }
+
+    const trackerEntries = await Promise.all(trackers.map(async (tracker) => {
+        // Deduplicate all month doc paths spanning prevMonday..nextSunday
+        const monthPaths = new Set();
+        for (let offset = -7; offset <= 13; offset++) {
+            const d = new Date(monday);
+            d.setUTCDate(monday.getUTCDate() + offset);
+            monthPaths.add(getTrackerMonthDocPath(userId, tracker.id, d));
+        }
+        const monthsData = await fetchMonthsMap([...monthPaths]);
+
+        const buildWeekSlice = (startDateObj) => {
+            const slice = [];
+            for (let i = 0; i < 7; i++) {
+                const d = new Date(startDateObj);
+                d.setUTCDate(startDateObj.getUTCDate() + i);
+                const id = generateId(d);
+                const mPath = getTrackerMonthDocPath(userId, tracker.id, d);
+                const stored = monthsData[mPath][id];
+                const raw = stored || createDefaultDay(tracker, id, d);
+                slice.push(mapDayResponse(tracker, id, raw, todayId));
+            }
+            return slice;
+        };
+
+        const priorDays = buildWeekSlice(prevMonday);
+        const days = buildWeekSlice(monday);
+        const nextWeekDays = buildWeekSlice(nextMonday);
+
+        const currentSum = summarizeTrackerWeek(tracker, days);
+        const priorSum = summarizeTrackerWeek(tracker, priorDays);
+
+        const deltaActual = (tracker.mode === 'count' && priorSum.loggedDays > 0 && currentSum.loggedDays > 0)
+            ? round2(currentSum.actualTotal - priorSum.actualTotal)
+            : null;
+        const deltaWinDays = priorSum.loggedDays > 0 ? currentSum.winDays - priorSum.winDays : 0;
+
+        let baselineDeltaPct = null;
+        if (tracker.mode === 'count' && currentSum.loggedDays > 0 && tracker.baselineWeekly && Number(tracker.baselineWeekly) > 0) {
+            baselineDeltaPct = Math.round(((currentSum.actualTotal - Number(tracker.baselineWeekly)) / Number(tracker.baselineWeekly)) * 100);
+        }
+
+        const summary = {
+            ...currentSum,
+            priorActualTotal: priorSum.actualTotal,
+            priorWinDays: priorSum.winDays,
+            priorLoggedDays: priorSum.loggedDays,
+            priorRate: priorSum.rate,
+            deltaActual,
+            deltaWinDays,
+            baselineDeltaPct
+        };
+
+        days.forEach(d => {
+            if (!d.isOffDay && dayWinBuckets[d.id]) {
+                dayWinBuckets[d.id].trackable++;
+                if (isDayWin(d.status)) {
+                    dayWinBuckets[d.id].wins++;
+                }
+            }
+        });
+
+        const notes = days
+            .filter(d => d.note && d.note.trim())
+            .map(d => ({
+                id: d.id,
+                dayName: d.dayName,
+                note: d.note
+            }));
+
+        return {
+            tracker,
+            days,
+            nextWeekDays,
+            summary,
+            highlights: buildTrackerHighlights(tracker, summary),
+            notes
+        };
+    }));
+
+    const totalWins = trackerEntries.reduce((s, e) => s + e.summary.winDays, 0);
+    const totalTrackable = trackerEntries.reduce((s, e) => s + e.summary.trackableDays, 0);
+    const totalDryDays = trackerEntries.reduce(
+        (s, e) => s + (e.tracker.mode === 'count' && e.tracker.direction === 'at_most' ? e.summary.zeroDays : 0),
+        0
+    );
+    const totalExtras = trackerEntries.reduce((s, e) => s + e.summary.extrasCount, 0);
+    const hasAtMostTracker = trackerEntries.some(e => e.tracker.mode === 'count' && e.tracker.direction === 'at_most');
+
+    const bucketList = Object.values(dayWinBuckets);
+    const perfectDays = bucketList.filter(b => b.trackable > 0 && b.wins === b.trackable).length;
+
+    let bestDay = null;
+    for (const b of bucketList) {
+        if (b.trackable === 0 || b.wins === 0) continue;
+        const winRate = Math.round((b.wins / b.trackable) * 100);
+        if (!bestDay || winRate > bestDay.winRate || (winRate === bestDay.winRate && b.wins > bestDay.wins)) {
+            bestDay = { id: b.id, dayName: b.dayName, wins: b.wins, trackable: b.trackable, winRate };
+        }
+    }
+
+    const overallRate = totalTrackable > 0 ? Math.round((totalWins / totalTrackable) * 100) : 0;
+
+    return {
+        todayId,
+        weekStart,
+        weekEnd,
+        nextWeekStart,
+        nextWeekEnd,
+        review: reviewDoc,
+        overall: {
+            trackersCount: trackerEntries.length,
+            overallRate,
+            totalWins,
+            totalTrackable,
+            perfectDays,
+            totalDryDays,
+            totalExtras,
+            hasAtMostTracker,
+            bestDay
+        },
+        trackers: trackerEntries
     };
 };
 
@@ -568,5 +911,8 @@ module.exports = {
     updateTrackerDay,
     batchPlanWeek,
     getTrackerDaysInRange,
-    getTodayOverview
+    getTodayOverview,
+    getWeeklyReviewDoc,
+    saveWeeklyReviewDoc,
+    getWeeklyReview
 };

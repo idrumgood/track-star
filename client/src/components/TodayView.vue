@@ -7,6 +7,7 @@ import {
     Check,
     ChevronDown,
     ChevronUp,
+    ClipboardCheck,
     Clock,
     FileText,
     Minus,
@@ -20,7 +21,8 @@ import {
     getLocalTodayId,
     formatDisplayDate,
     shiftDateId,
-    formatShortRelativeDate
+    formatShortRelativeDate,
+    formatWeekRangeLabel
 } from '../utils/dateHelpers';
 import { TRACKER_TEMPLATES, formatUnit, getModeLabel } from '../utils/trackerTemplates';
 import { getLogBlip } from '../utils/motivationEngine';
@@ -42,6 +44,7 @@ const { showBlip } = useToast();
 const todayId = ref(getLocalTodayId());
 const selectedDateId = ref(todayId.value);
 const overviewItems = ref([]);
+const pendingWeeklyReview = ref(null);
 const isLoading = ref(true);
 const error = ref(null);
 
@@ -164,6 +167,7 @@ const fetchToday = async ({ silent = false } = {}) => {
         if (res.ok) {
             const data = await res.json();
             overviewItems.value = data.items || [];
+            pendingWeeklyReview.value = data.pendingWeeklyReview || null;
         } else if (!silent) {
             error.value = 'Could not load your daily check-in. Please try again.';
         }
@@ -426,6 +430,32 @@ const openTrackerWeek = (trackerId) => {
     router.push(`/tracker/${trackerId}`);
 };
 
+const openWeeklyReview = () => {
+    if (pendingWeeklyReview.value?.weekStart) {
+        router.push({ path: '/review', query: { date: pendingWeeklyReview.value.weekStart } });
+    } else {
+        router.push('/review');
+    }
+};
+
+const dismissWeeklyReviewPrompt = async () => {
+    const pending = pendingWeeklyReview.value;
+    pendingWeeklyReview.value = null;
+    if (!pending?.weekStart) return;
+    try {
+        await apiFetch('/api/review/week/complete', {
+            method: 'POST',
+            body: JSON.stringify({
+                weekStart: pending.weekStart,
+                dismissed: true,
+                today: todayId.value
+            })
+        });
+    } catch (e) {
+        console.error('Failed to dismiss weekly review prompt:', e);
+    }
+};
+
 const getCountProgressPct = (tracker, day) => {
     const target = Number(day.plannedTarget || 0);
     const actual = Number(day.actualValue || 0);
@@ -482,6 +512,44 @@ const getCountProgressPct = (tracker, day) => {
         <button class="btn-primary" @click="openNewTracker(null)">
           <Plus :size="15" />
           <span>New Tracker</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Weekly Review Prompt Banner -->
+    <section
+      v-if="!isLoading && !error && pendingWeeklyReview && overviewItems.length > 0"
+      class="review-banner flat-card"
+    >
+      <div class="review-banner-copy">
+        <span class="review-banner-icon">
+          <ClipboardCheck :size="16" />
+        </span>
+        <div>
+          <div class="review-banner-title">
+            <strong>Last week is ready for review</strong>
+            <span class="review-banner-range mono">
+              {{ formatWeekRangeLabel(pendingWeeklyReview.weekStart, pendingWeeklyReview.weekEnd) }}
+            </span>
+          </div>
+          <p class="review-banner-sub">
+            Recap wins across all trackers, jot a quick note, and set up this week’s plan in one pass.
+          </p>
+        </div>
+      </div>
+
+      <div class="review-banner-actions">
+        <button class="btn-primary compact-cta" @click="openWeeklyReview">
+          <span>Start Review</span>
+          <ArrowRight :size="14" />
+        </button>
+        <button
+          class="icon-action-btn"
+          @click="dismissWeeklyReviewPrompt"
+          title="Dismiss weekly review prompt"
+          aria-label="Dismiss weekly review prompt"
+        >
+          <X :size="14" />
         </button>
       </div>
     </section>
@@ -962,6 +1030,71 @@ const getCountProgressPct = (tracker, day) => {
 
 .flat-bar-fill.over {
   background: var(--accent-warning);
+}
+
+/* Weekly Review Prompt Banner */
+.review-banner {
+  padding: var(--space-4) var(--space-5);
+  border-left: 3px solid var(--accent-primary);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.review-banner-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.review-banner-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-xs);
+  background: rgba(22, 199, 132, 0.14);
+  color: var(--accent-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.review-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+
+.review-banner-range {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.review-banner-sub {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.review-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compact-cta {
+  padding: 7px 12px;
+  font-size: 0.82rem;
 }
 
 /* Catch-Up Queue */
