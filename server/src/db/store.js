@@ -41,7 +41,7 @@ const ensureUser = async (userData) => {
         dataToSet.settings = {
             theme: 'dark'
         };
-        await userRef.set(dataToSet);
+        await userRef.set(dataToSet, { merge: true });
         return { id, ...dataToSet, settings: dataToSet.settings };
     }
 

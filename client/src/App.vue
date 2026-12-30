@@ -5,6 +5,8 @@ import {
     signInWithEmailAndPassword,
     createUserWithEmailAndPassword,
     signInWithPopup,
+    signInWithRedirect,
+    getRedirectResult,
     GoogleAuthProvider,
     onAuthStateChanged,
     signOut,
@@ -36,6 +38,7 @@ const displayName = ref('');
 const isSignUp = ref(false);
 const authError = ref('');
 const isLoading = ref(true);
+const isSigningIn = ref(false);
 
 const { theme, toggleTheme, syncThemeFromProfile } = useTheme();
 const { clearTrackers } = useTrackers();
@@ -83,18 +86,32 @@ const handleProfileUpdated = (updated) => {
 };
 
 onMounted(() => {
+    if (typeof getRedirectResult === 'function') {
+        getRedirectResult(auth).catch((error) => {
+            console.error('Google redirect sign-in error:', error);
+            if (!auth.currentUser && error?.code !== 'auth/popup-closed-by-user') {
+                authError.value = error?.message || 'Google sign-in failed. Please try again.';
+            }
+        });
+    }
+
     onAuthStateChanged(auth, async (firebaseUser) => {
         if (firebaseUser) {
-            const idToken = await firebaseUser.getIdToken();
-            user.value = {
-                id: firebaseUser.uid,
-                name: firebaseUser.displayName,
-                email: firebaseUser.email,
-                picture: firebaseUser.photoURL,
-                idToken
-            };
-            localStorage.setItem('track_star_user', JSON.stringify(user.value));
-            loadUserProfileTheme();
+            try {
+                const idToken = await firebaseUser.getIdToken();
+                user.value = {
+                    id: firebaseUser.uid,
+                    name: firebaseUser.displayName,
+                    email: firebaseUser.email,
+                    picture: firebaseUser.photoURL,
+                    idToken
+                };
+                localStorage.setItem('track_star_user', JSON.stringify(user.value));
+                authError.value = '';
+                loadUserProfileTheme();
+            } catch (error) {
+                console.error('Error initializing user session:', error);
+            }
         } else {
             user.value = null;
             localStorage.removeItem('track_star_user');
@@ -122,13 +139,38 @@ const handleEmailAuth = async () => {
 };
 
 const handleGoogleSignIn = async () => {
+    if (isSigningIn.value) return;
     authError.value = '';
+    isSigningIn.value = true;
     const provider = new GoogleAuthProvider();
     try {
         await signInWithPopup(auth, provider);
     } catch (error) {
         console.error('Google sign-in error:', error);
-        authError.value = error.message;
+        const code = error?.code || '';
+        if (
+            (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') &&
+            typeof signInWithRedirect === 'function'
+        ) {
+            try {
+                await signInWithRedirect(auth, provider);
+                return;
+            } catch (redirectErr) {
+                console.error('Google redirect fallback error:', redirectErr);
+                authError.value = redirectErr?.message || 'Google sign-in failed. Please try again.';
+            }
+        } else if (
+            auth.currentUser ||
+            code === 'auth/popup-closed-by-user' ||
+            code === 'auth/cancelled-popup-request'
+        ) {
+            // Ignore benign popup cancellation or already-completed sign-in
+            return;
+        } else {
+            authError.value = error?.message || 'Google sign-in failed. Please try again.';
+        }
+    } finally {
+        isSigningIn.value = false;
     }
 };
 
@@ -162,7 +204,8 @@ const logout = async () => {
         :class="{ active: $route.path === '/plan' || $route.path.startsWith('/tracker/') }"
       >
         <Calendar :size="15" />
-        <span>Weekly Plan</span>
+        <span class="nav-label-full">Weekly Plan</span>
+        <span class="nav-label-short">Plan</span>
       </router-link>
       <router-link to="/review" class="nav-item" active-class="active">
         <ClipboardCheck :size="15" />
@@ -280,9 +323,9 @@ const logout = async () => {
 
           <div class="auth-divider"><span>OR</span></div>
 
-          <button class="google-signin-btn" @click="handleGoogleSignIn">
+          <button class="google-signin-btn" :disabled="isSigningIn" @click="handleGoogleSignIn">
             <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" />
-            Continue with Google
+            {{ isSigningIn ? 'Signing in...' : 'Continue with Google' }}
           </button>
 
           <p class="auth-toggle">
@@ -372,6 +415,10 @@ const logout = async () => {
   white-space: nowrap;
 }
 
+.nav-label-short {
+  display: none;
+}
+
 .nav-item:hover {
   color: var(--text-primary);
   background: var(--surface-hover);
@@ -429,6 +476,8 @@ const logout = async () => {
 
 .app-main {
   flex: 1;
+  min-width: 0;
+  width: 100%;
 }
 
 .app-footer {
@@ -673,17 +722,21 @@ const logout = async () => {
 @media (max-width: 900px) {
   .app-header {
     flex-wrap: wrap;
+    gap: var(--space-3);
   }
 
   .main-nav {
     order: 3;
     width: 100%;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
   }
 
   .nav-item {
-    flex: 1;
     justify-content: center;
+    padding: 7px 6px;
+    min-width: 0;
   }
 
   .hero-grid {
@@ -699,13 +752,32 @@ const logout = async () => {
   }
 }
 
-@media (max-width: 540px) {
+@media (max-width: 600px) {
   .user-name {
     display: none;
   }
 
-  .nav-item span {
-    font-size: 0.78rem;
+  .nav-item {
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 2px;
+    font-size: 0.68rem;
+  }
+
+  .nav-label-full {
+    display: none;
+  }
+
+  .nav-label-short {
+    display: inline;
+  }
+
+  .hero-title {
+    font-size: 1.95rem;
+  }
+
+  .auth-panel {
+    padding: var(--space-5);
   }
 }
 </style>

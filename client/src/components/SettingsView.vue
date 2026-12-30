@@ -314,7 +314,7 @@ onMounted(() => {
 
 .settings-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: var(--space-4);
   align-items: start;
 }
@@ -323,10 +323,12 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  min-width: 0;
 }
 
 .settings-section {
   padding: var(--space-5);
+  min-width: 0;
 }
 
 .settings-section h2 {
@@ -467,6 +469,12 @@ input:focus {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tracker-row-info > div {
+  min-width: 0;
 }
 
 .row-badge {
@@ -478,17 +486,22 @@ input:focus {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .tracker-row-info strong {
   display: block;
   font-size: 0.9rem;
   line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tracker-row-actions {
   display: flex;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .icon-action {
