@@ -15,7 +15,8 @@ const routes = [
     { path: '/stats', name: 'stats', component: UserStats },
     { path: '/settings', name: 'settings', component: SettingsView },
     { path: '/about', name: 'about', component: AboutView, meta: { public: true } },
-    { path: '/legal', name: 'legal', component: LegalView, meta: { public: true } }
+    { path: '/legal', name: 'legal', component: LegalView, meta: { public: true } },
+    { path: '/:pathMatch(.*)*', redirect: '/' }
 ];
 
 const router = createRouter({

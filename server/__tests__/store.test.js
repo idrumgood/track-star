@@ -41,7 +41,7 @@ describe('store.js (Multi-Tracker Firestore)', () => {
             expect(mockDocRef.set).toHaveBeenCalledWith(expect.objectContaining({
                 email: 'test@example.com',
                 settings: { theme: 'dark' }
-            }));
+            }), { merge: true });
             expect(result.settings.theme).toBe('dark');
         });
 

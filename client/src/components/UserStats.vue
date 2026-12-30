@@ -502,10 +502,15 @@ const baselineImprovementText = computed(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  min-width: 0;
+  width: 100%;
 }
 
 .switcher-bar {
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   padding-bottom: 2px;
 }
 
@@ -609,6 +614,7 @@ const baselineImprovementText = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .date-input {
@@ -618,6 +624,8 @@ const baselineImprovementText = computed(() => {
   padding: 6px 9px;
   border-radius: var(--radius-sm);
   font-size: 0.8rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dashboard-grid {
@@ -771,12 +779,35 @@ const baselineImprovementText = computed(() => {
 }
 
 @media (max-width: 720px) {
+  .stats-header,
+  .chart-card {
+    padding: var(--space-4);
+  }
+
+  .range-bar {
+    width: 100%;
+  }
+
+  .range-controls {
+    width: 100%;
+  }
+
+  .date-input {
+    flex: 1 1 120px;
+  }
+
   .kpi-strip {
     grid-template-columns: 1fr 1fr;
   }
 
   .kpi-cell {
+    padding: var(--space-4);
     border-bottom: 1px solid var(--border-color);
+    min-width: 0;
+  }
+
+  .kpi-value {
+    font-size: 1.5rem;
   }
 
   .details-strip {
@@ -784,7 +815,9 @@ const baselineImprovementText = computed(() => {
   }
 
   .metric-item {
+    padding: var(--space-4);
     border-bottom: 1px solid var(--border-color);
+    min-width: 0;
   }
 }
 </style>

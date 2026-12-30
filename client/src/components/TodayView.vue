@@ -1288,7 +1288,7 @@ const getCountProgressPct = (tracker, day) => {
 
 .templates-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: var(--space-4);
 }
 
@@ -1336,7 +1336,7 @@ const getCountProgressPct = (tracker, day) => {
 /* Active Today Cards */
 .cards-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
   gap: var(--space-4);
 }
 
@@ -1346,6 +1346,7 @@ const getCountProgressPct = (tracker, day) => {
   flex-direction: column;
   gap: var(--space-4);
   border-left: 3px solid var(--tracker-accent, var(--accent-primary));
+  min-width: 0;
 }
 
 .card-top {
@@ -1353,6 +1354,7 @@ const getCountProgressPct = (tracker, day) => {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+  min-width: 0;
 }
 
 .card-top-actions {
@@ -1387,6 +1389,8 @@ const getCountProgressPct = (tracker, day) => {
   background: transparent;
   text-align: left;
   padding: 0;
+  min-width: 0;
+  flex: 1;
 }
 
 .icon-badge {
@@ -1401,9 +1405,16 @@ const getCountProgressPct = (tracker, day) => {
   flex-shrink: 0;
 }
 
+.identity-text {
+  min-width: 0;
+}
+
 .identity-text h3 {
   font-size: 1rem;
   line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .week-btn {
@@ -1742,12 +1753,45 @@ const getCountProgressPct = (tracker, day) => {
     padding: var(--space-4);
   }
 
+  .header-right {
+    width: 100%;
+    gap: var(--space-3);
+  }
+
+  .date-switcher {
+    flex: 1;
+  }
+
+  .date-tab {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .daily-progress {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .today-header .btn-primary {
+    width: 100%;
+  }
+
   .cards-grid {
     grid-template-columns: 1fr;
   }
 
-  .catchup-panel {
+  .today-card {
     padding: var(--space-4);
+  }
+
+  .catchup-panel,
+  .review-banner {
+    padding: var(--space-4);
+  }
+
+  .review-banner-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 </style>

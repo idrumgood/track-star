@@ -1,5 +1,6 @@
 import { mount, flushPromises } from '@vue/test-utils';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { auth } from '../firebase';
 import { setupAuthInterceptor } from '../utils/authInterceptor';
 import App from '../App.vue';
 
@@ -18,6 +19,8 @@ vi.mock('firebase/auth', () => ({
     signInWithEmailAndPassword: vi.fn(),
     createUserWithEmailAndPassword: vi.fn(),
     signInWithPopup: vi.fn(),
+    signInWithRedirect: vi.fn(),
+    getRedirectResult: vi.fn(() => Promise.resolve(null)),
     GoogleAuthProvider: vi.fn(),
     signOut: vi.fn(),
     updateProfile: vi.fn()
@@ -106,6 +109,33 @@ describe('App.vue', () => {
         expect(window.location.reload).toHaveBeenCalled();
         expect(localStorage.getItem('track_star_user')).toBeNull();
 
+        window.location = originalLocation;
+    });
+
+    it('retries once with refreshed Firebase token on transient /api 401 without reloading', async () => {
+        const originalLocation = window.location;
+        delete window.location;
+        window.location = { ...originalLocation, reload: vi.fn() };
+
+        localStorage.setItem('track_star_user', JSON.stringify({ id: 'user1', idToken: 'stale-token' }));
+        auth.currentUser = {
+            getIdToken: vi.fn(() => Promise.resolve('fresh-token'))
+        };
+
+        mockFetch
+            .mockResolvedValueOnce({ status: 401, ok: false })
+            .mockResolvedValueOnce({ status: 200, ok: true, json: () => Promise.resolve({ ok: true }) });
+
+        const res = await window.fetch('/api/today', {
+            headers: { Authorization: 'Bearer stale-token' }
+        });
+
+        expect(res.status).toBe(200);
+        expect(auth.currentUser.getIdToken).toHaveBeenCalledWith(true);
+        expect(window.location.reload).not.toHaveBeenCalled();
+        expect(JSON.parse(localStorage.getItem('track_star_user')).idToken).toBe('fresh-token');
+
+        auth.currentUser = null;
         window.location = originalLocation;
     });
 });

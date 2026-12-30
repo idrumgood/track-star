@@ -3,6 +3,7 @@ import { ref, reactive, watch, computed } from 'vue';
 import { Plus, X } from 'lucide-vue-next';
 import TrackerIcon from './TrackerIcon.vue';
 import { getLocalTodayId } from '../utils/dateHelpers';
+import { useBodyScrollLock } from '../composables/useBodyScrollLock';
 
 const props = defineProps({
     isOpen: Boolean,
@@ -14,6 +15,8 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close', 'save']);
+
+useBodyScrollLock(() => props.isOpen);
 
 const formState = reactive({
     isOffDay: false,
@@ -189,7 +192,7 @@ const save = () => {
                   v-for="name in filteredSuggestions"
                   :key="name"
                   class="suggestion-item"
-                  @mousedown.prevent="selectSuggestion(name)"
+                  @pointerdown.prevent="selectSuggestion(name)"
                 >
                   {{ name }}
                 </div>
@@ -252,11 +255,18 @@ const save = () => {
   align-items: center;
   padding: 16px;
   z-index: 1400;
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 
 .modal {
   width: 100%;
   max-width: 460px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--surface-card);
   border: 1px solid var(--border-strong);
 }
@@ -267,6 +277,7 @@ const save = () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .title-row {
@@ -304,6 +315,12 @@ const save = () => {
 
 .modal-body {
   padding: 18px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: 14px;

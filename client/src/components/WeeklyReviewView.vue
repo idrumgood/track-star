@@ -819,6 +819,7 @@ const handleDownloadRecap = () => {
                   <input
                     v-model="d.plannedActivity"
                     type="text"
+                    :list="entry.tracker.suggestions?.length ? `review-sugg-${entry.tracker.id}` : undefined"
                     :disabled="d.isOffDay"
                     placeholder="Planned session..."
                     class="text-input"
@@ -835,6 +836,12 @@ const handleDownloadRecap = () => {
                 <span>{{ entry.tracker.mode === 'activity' ? 'Rest' : 'Off' }}</span>
               </label>
             </div>
+            <datalist
+              v-if="entry.tracker.mode === 'activity' && entry.tracker.suggestions?.length"
+              :id="`review-sugg-${entry.tracker.id}`"
+            >
+              <option v-for="name in entry.tracker.suggestions" :key="name" :value="name" />
+            </datalist>
           </div>
         </article>
       </section>
@@ -942,6 +949,7 @@ const handleDownloadRecap = () => {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-wrap: wrap;
 }
 
 .nav-icon-btn {
@@ -1033,7 +1041,7 @@ const handleDownloadRecap = () => {
 /* Recap Cards */
 .recap-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
   gap: var(--space-4);
 }
 
@@ -1043,6 +1051,7 @@ const handleDownloadRecap = () => {
   flex-direction: column;
   gap: var(--space-3);
   border-left: 3px solid var(--card-accent, var(--accent-primary));
+  min-width: 0;
 }
 
 .recap-card-top {
@@ -1542,7 +1551,13 @@ const handleDownloadRecap = () => {
   }
 
   .kpi-cell {
+    padding: var(--space-4);
     border-bottom: 1px solid var(--border-color);
+    min-width: 0;
+  }
+
+  .kpi-val {
+    font-size: 1.5rem;
   }
 
   .compact-days-preview {
@@ -1559,8 +1574,26 @@ const handleDownloadRecap = () => {
 }
 
 @media (max-width: 540px) {
+  .review-header,
+  .recap-card,
+  .reflection-card,
+  .plan-toolbar,
+  .plan-tracker-card,
+  .ritual-footer {
+    padding: var(--space-4);
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+
   .recap-grid {
     grid-template-columns: 1fr;
+  }
+
+  .ritual-footer {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 </style>

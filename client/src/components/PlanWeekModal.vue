@@ -5,6 +5,7 @@ import TrackerIcon from './TrackerIcon.vue';
 import { apiFetch } from '../utils/api';
 import { getLocalTodayId } from '../utils/dateHelpers';
 import { formatUnit } from '../utils/trackerTemplates';
+import { useBodyScrollLock } from '../composables/useBodyScrollLock';
 
 const props = defineProps({
     isOpen: Boolean,
@@ -14,9 +15,34 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'save-week']);
 
+useBodyScrollLock(() => props.isOpen);
+
 const draftDays = ref([]);
 const isCopying = ref(false);
 const helperMessage = ref('');
+const focusedRowId = ref(null);
+
+const getRowSuggestions = (day) => {
+    const list = props.tracker?.suggestions || [];
+    if (!list.length) return [];
+    const current = (day.plannedActivity || '').trim().toLowerCase();
+    if (!current || list.some(s => s.toLowerCase() === current)) {
+        return list;
+    }
+    const filtered = list.filter(s => s.toLowerCase().includes(current));
+    return filtered.length ? filtered : list;
+};
+
+const pickRowSuggestion = (day, name) => {
+    day.plannedActivity = name;
+    focusedRowId.value = null;
+};
+
+const handleRowBlur = (id) => {
+    setTimeout(() => {
+        if (focusedRowId.value === id) focusedRowId.value = null;
+    }, 160);
+};
 
 watch(
     () => [props.isOpen, props.weekDays],
@@ -214,13 +240,32 @@ const handleSave = () => {
               </template>
 
               <template v-else-if="tracker.mode === 'activity'">
-                <input
-                  v-model="d.plannedActivity"
-                  type="text"
-                  :disabled="d.isOffDay"
-                  placeholder="Planned session..."
-                  class="text-input"
-                />
+                <div class="activity-input-wrap">
+                  <input
+                    v-model="d.plannedActivity"
+                    type="text"
+                    :disabled="d.isOffDay"
+                    placeholder="Planned session..."
+                    class="text-input"
+                    @focus="focusedRowId = d.id"
+                    @blur="handleRowBlur(d.id)"
+                  />
+                  <div
+                    v-if="focusedRowId === d.id && !d.isOffDay && getRowSuggestions(d).length"
+                    class="plan-suggestions-menu"
+                  >
+                    <button
+                      v-for="name in getRowSuggestions(d)"
+                      :key="name"
+                      type="button"
+                      class="plan-suggestion-option"
+                      :class="{ selected: d.plannedActivity === name }"
+                      @pointerdown.prevent="pickRowSuggestion(d, name)"
+                    >
+                      {{ name }}
+                    </button>
+                  </div>
+                </div>
               </template>
 
               <template v-else>
@@ -256,12 +301,15 @@ const handleSave = () => {
   align-items: center;
   padding: 16px;
   z-index: 1450;
+  overscroll-behavior: contain;
+  touch-action: none;
 }
 
 .modal {
   width: 100%;
   max-width: 560px;
   max-height: 90vh;
+  max-height: 90dvh;
   display: flex;
   flex-direction: column;
   background: var(--surface-card);
@@ -322,7 +370,12 @@ const handleSave = () => {
 
 .modal-body {
   padding: 16px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -420,6 +473,45 @@ const handleSave = () => {
   color: var(--text-primary);
   font-family: inherit;
   font-size: 0.88rem;
+}
+
+.activity-input-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.plan-suggestions-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 150px;
+  overflow-y: auto;
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  z-index: 30;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.plan-suggestion-option {
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.plan-suggestion-option:hover,
+.plan-suggestion-option.selected {
+  border-color: var(--plan-accent);
+  color: var(--plan-accent);
 }
 
 .binary-lbl {
