@@ -124,7 +124,15 @@ const getTodayOverview = async (req, res) => {
             ? req.query.today
             : generateId(new Date());
 
-        const overview = await store.getTodayOverview(userId, todayId);
+        if (req.query.date !== undefined && !isValidDateId(req.query.date)) {
+            return res.status(400).json({ error: 'Invalid date format (expected YYYY-MM-DD)' });
+        }
+
+        const dateId = req.query.date && req.query.date <= todayId
+            ? req.query.date
+            : todayId;
+
+        const overview = await store.getTodayOverview(userId, todayId, dateId);
         res.json(overview);
     } catch (error) {
         console.error('Error fetching today overview:', error);

@@ -45,3 +45,18 @@ export const getMondayId = (dateId) => {
     const mon = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), diff));
     return mon.toISOString().split('T')[0];
 };
+
+export const shiftDateId = (dateId, offsetDays) => {
+    const d = new Date(`${dateId}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + offsetDays);
+    return d.toISOString().split('T')[0];
+};
+
+export const formatShortRelativeDate = (dateId, todayId = getLocalTodayId()) => {
+    if (!dateId) return '';
+    if (dateId === todayId) return 'Today';
+    if (dateId === shiftDateId(todayId, -1)) return 'Yesterday';
+    const d = new Date(`${dateId}T12:00:00Z`);
+    const wd = WEEKDAY_SHORT[d.getUTCDay()];
+    return `${wd} ${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+};
